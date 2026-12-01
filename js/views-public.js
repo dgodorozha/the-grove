@@ -5,8 +5,6 @@
   var esc = CQ.esc;
   CQ.views = CQ.views || {}; CQ.actions = CQ.actions || {}; CQ.forms = CQ.forms || {}; CQ.inputs = CQ.inputs || {}; CQ.changes = CQ.changes || {};
 
-  function spec(label, line) { return '<li><b>' + esc(label) + '</b><span>' + esc(line) + '</span></li>'; }
-
   CQ.views.home = {
     public: true, flush: true,
     render: function () {
@@ -35,8 +33,6 @@
             '<div class="stage__scene"><canvas class="stage__grove" role="img" tabindex="0" aria-label="People reading and talking under a tree">People reading and talking under a tree</canvas>' +
               '<p class="stage__hint" aria-hidden="true"><span>Drag to turn</span><span>Turn with the left and right arrow keys</span></p></div>' +
           '</section>' +
-          '<ul class="specs">' + spec('Profiles', 'Imported from ORCID or Google Scholar') + spec('Institutions', 'Each page in its own colours') + spec('Groups and Labs', 'Pages for research groups and labs') + spec('Communities', 'Channels organised by theme') + spec('Opportunities', 'Conferences, publications, grants and hackathons') +
-            spec('Data', 'Datasets and benchmarks to find and reuse') + spec('Analytics', 'Figures for your work and the network') + spec('Messages', 'Private, one to one') + spec('Feed', 'Updates, questions and calls') + spec('Nearby', 'Coming soon') + '</ul>' +
           '<section class="band" id="what"><h2 class="band__title">What it does</h2><div>' +
             '<p class="band__lead">A profile on The Grove is your research record: where you work, what you have published and what you are working on now. Around it are the people you follow, the pages of institutions and the communities where a field talks.</p>' +
             '<div class="three">' +
