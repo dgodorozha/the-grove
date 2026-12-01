@@ -166,7 +166,7 @@
     var title = x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : esc(x.title);
     return '<li class="pub"><b>' + title + '</b>' + (x.authors ? '<div class="authors">' + esc(x.authors) + '</div>' : '') +
       '<div class="where">' + esc([x.venue, x.year].filter(Boolean).join(', ')) + (x.cited_by ? (x.venue || x.year ? ', ' : '') + 'cited ' + CQ.num(x.cited_by) + ' times' : '') +
-      (mine ? ' <button class="linkbtn" type="button" data-act="pub-remove" data-id="' + esc(x.id) + '" style="font-size:.8125rem;margin-left:8px">Remove</button>' : '') + '</div></li>';
+      (mine ? ' <button class="linkbtn" type="button" data-act="pub-remove" data-id="' + esc(x.id) + '" style="font-size:var(--t-2);margin-left:8px">Remove</button>' : '') + '</div></li>';
   }
   var SOURCE = { openalex: 'your public record', scholar: 'Google Scholar' };
   CQ.views.profile = {
