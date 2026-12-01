@@ -23,7 +23,7 @@
             }).join('') + '</ul></div>' +
             '</div><p style="margin-top:32px"><a class="btn" href="#/feed">Look around first</a></p></div></section>';
         return '<div class="public">' +
-          '<section class="intro"><h1 class="display">A community for academics</h1></section>' +
+          '<section class="intro"><h1 class="display">A community for academics and staff</h1></section>' +
           /* The picture is a grove in three dimensions, which js/grove.js draws on the canvas once the page is up. */
           '<section class="stage">' +
             '<div class="stage__text"><p>The Grove</p>' +

@@ -143,7 +143,7 @@ button.pill:hover { border-color: var(--ink); color: var(--ink); }
 .pubnav__side .go { display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 30px; border: 1px solid var(--line-2); border-radius: var(--r); }
 .pubnav__side a:hover .go { border-color: var(--ink); }
 .intro { padding: clamp(48px, 10vh, 96px) var(--pad) clamp(40px, 8vh, 72px); }
-.display { font-size: clamp(2.5rem, 5.6vw, 5rem); line-height: 1.04; letter-spacing: -0.04em; color: var(--ink); }
+.display { font-size: clamp(2.5rem, 5.6vw, 5rem); line-height: 1.04; letter-spacing: -0.04em; color: var(--ink); text-wrap: balance; }
 .display span { display: block; }
 /* The front page picture: a grove in three dimensions, made of thread, which js/grove.js builds and draws on the canvas
    over this panel's gradient. On a wide screen the canvas fills the panel, the scene sits to the right (--grove-shift

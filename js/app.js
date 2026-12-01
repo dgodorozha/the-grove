@@ -139,7 +139,7 @@
       if (view.public && me) return CQ.go('#/feed');
       /* Hosted: someone who has signed in but has no profile yet lands on the front page, and goes on to make one. */
       if (!me && route.name === 'home' && CQ.backend && CQ.backend.signedIn() && !opts.stay) return CQ.go('#/join/' + (CQ.backend.who().orcid ? 'orcid' : 'email'));
-      document.title = TITLES[route.name] ? TITLES[route.name] + ' | The Grove' : 'The Grove: a community for academics';
+      document.title = TITLES[route.name] ? TITLES[route.name] + ' | The Grove' : 'The Grove: a community for academics and staff';
 
       if (view.bare) {
         shellFor = null;

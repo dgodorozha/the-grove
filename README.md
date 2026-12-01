@@ -1,6 +1,6 @@
 # The Grove
 
-A community for academics. The site is a set of static files, so it can be published on GitHub Pages as it is. It runs in one of two ways, chosen by `mode` in `js/config.js`:
+A community for academics and staff. The site is a set of static files, so it can be published on GitHub Pages as it is. It runs in one of two ways, chosen by `mode` in `js/config.js`:
 
 - `supabase`, the hosted site: real accounts, kept in a Supabase project. The file is set this way now, and names the project (which is still called `colloquy` on Supabase). `SETUP.md` says what is done and what is left to do.
 - `local`, the preview: sample profiles, and everything a visitor adds is kept in their own browser.
