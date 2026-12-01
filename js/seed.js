@@ -1,0 +1,366 @@
+/* Sample profiles and conversations. The institutions and conferences are real;
+   the researchers, their papers, their groups and labs and everything they say
+   are invented. */
+(function () {
+  'use strict';
+  var CQ = window.CQ = window.CQ || {};
+
+  CQ.seed = function () {
+    var now = Date.now();
+    function ago(minutes) { return new Date(now - minutes * 60000).toISOString(); }
+    var H = 60, D = 1440;
+
+    /* Institutions. brand is the institution's own main colour; fg is set only where
+       white text would not read on it. Colours marked "checked" come from the
+       institution's published guidelines; the others should be confirmed. */
+    var institutions = {};
+    function uni(id, name, city, country, website, brand, fg) {
+      institutions[id] = { id: id, name: name, city: city, country: country, type: 'University', website: website, ror: '', brand: brand, brand_fg: fg || '', groups: [] };
+    }
+    var UK = 'United Kingdom';
+    uni('i_eth', 'ETH Zurich', 'Zurich', 'Switzerland', 'https://ethz.ch', '#215CAF');                                             /* checked */
+    uni('i_oxford', 'University of Oxford', 'Oxford', UK, 'https://www.ox.ac.uk', '#002147');                                      /* checked */
+    uni('i_cambridge', 'University of Cambridge', 'Cambridge', UK, 'https://www.cam.ac.uk', '#8EE8D8', '#133844');                 /* checked */
+    uni('i_lse', 'London School of Economics and Political Science', 'London', UK, 'https://www.lse.ac.uk', '#C8102E');            /* to confirm */
+    uni('i_ucl', 'University College London', 'London', UK, 'https://www.ucl.ac.uk', '#361A54');                                   /* checked */
+    uni('i_qmul', 'Queen Mary University of London', 'London', UK, 'https://www.qmul.ac.uk', '#21376A');                           /* checked */
+    uni('i_kcl', 'King’s College London', 'London', UK, 'https://www.kcl.ac.uk', '#E12726');                                  /* to confirm */
+    uni('i_imperial', 'Imperial College London', 'London', UK, 'https://www.imperial.ac.uk', '#0000CD');                           /* to confirm */
+
+    /* Short names, used where the full name would not fit. */
+    var SHORT = { i_eth: 'ETH Zurich', i_oxford: 'Oxford', i_cambridge: 'Cambridge', i_lse: 'LSE', i_ucl: 'UCL', i_qmul: 'Queen Mary', i_kcl: 'King’s', i_imperial: 'Imperial' };
+    Object.keys(SHORT).forEach(function (k) { institutions[k].short = SHORT[k]; });
+
+    /* Groups and labs. These seven are invented, like the researchers in them, and are
+       labelled Sample wherever they appear. Each sits at one of the universities above
+       and has a colour of its own. To list a real group or lab, add a line here with
+       sample set to false, or use the Add a group or lab button on the site. */
+    var labs = {}, labMembers = [];
+    function lab(id, kind, name, inst, brand, focus, about, members, days) {
+      labs[id] = { id: id, kind: kind, name: name, institution_id: inst, brand: brand, brand_fg: '', focus: focus, about: about, website: '',
+        lead_id: members[0], sample: true, added_by: '', created_at: ago(days * D) };
+      members.forEach(function (m) { labMembers.push([id, m]); });
+    }
+    lab('g_covariance', 'Group', 'Covariance and Benchmarking Group', 'i_lse', '#4338CA', 'Estimating large covariance matrices, and comparing estimators fairly',
+      'We study how to estimate covariance matrices when there are more variables than observations, and how to compare estimators on equal terms. The group meets on Wednesdays and keeps its benchmark designs open.',
+      ['p_sofia', 'p_elena'], 58);
+    lab('g_curved', 'Group', 'Curved Spaces Group', 'i_cambridge', '#FFC800', 'Generative models for data that lives on curved spaces',
+      'A reading and research group on geometric deep learning. This year the reading list follows diffusion models on hyperbolic and spherical spaces.',
+      ['p_tomasz', 'p_mei'], 36);
+    lab('g_genome', 'Lab', 'Genome Interpretability Lab', 'i_qmul', '#A6199A', 'Genomic foundation models that can explain their predictions',
+      'The lab builds sequence models of the genome and methods that explain what they predict, with a focus on variants linked to cancer.',
+      ['p_rahul', 'p_daniel'], 45);
+    lab('g_ledger', 'Group', 'Ledger and Law Group', 'i_kcl', '#26262B', 'How property law and financial regulation treat digital assets',
+      'Lawyers and economists working on the custody, ownership and regulation of assets that exist only on a ledger.',
+      ['p_hannah', 'p_elena'], 41);
+    lab('g_parliament', 'Lab', 'Parliamentary Speech Lab', 'i_oxford', '#E8590C', 'Political speech as data, from annotation to measurement',
+      'The lab annotates parliamentary debate and tests how well classifiers recover what trained coders see. Its data and codebooks are open.',
+      ['p_amara', 'p_aisha', 'p_carlos'], 54);
+    lab('g_portable', 'Group', 'Portable Performance Group', 'i_ucl', '#0EA5E9', 'Research code that runs correctly on any accelerator',
+      'Research software engineers and doctoral students who port scientific code to GPUs from different vendors and check that the answers stay the same.',
+      ['p_mei', 'p_daniel'], 48);
+    lab('g_students', 'Lab', 'Students and Machines Lab', 'i_eth', '#E11D74', 'How students learn with language models, and how to assess them',
+      'The lab runs course assistants on university hardware and studies what students do with them when nobody is watching.',
+      ['p_ingrid', 'p_lukas'], 50);
+
+    /* Real conferences, with dates and places taken from each conference's own site in November 2026. */
+    var conferences = [
+      { id: 'cf_neurips26', name: 'NeurIPS 2026', full: 'Conference on Neural Information Processing Systems', field: 'Machine learning', start: '2026-12-06', end: '2026-12-13', place: 'Sydney, Atlanta and Paris', url: 'https://neurips.cc/Conferences/2026', added_by: '' },
+      { id: 'cf_aaai27', name: 'AAAI-27', full: 'AAAI Conference on Artificial Intelligence', field: 'Artificial intelligence', start: '2027-02-16', end: '2027-02-23', place: 'Montréal, Canada', url: 'https://aaai.org/conference/aaai/aaai-27/', added_by: '' },
+      { id: 'cf_iclr27', name: 'ICLR 2027', full: 'International Conference on Learning Representations', field: 'Machine learning', start: '2027-04-26', end: '2027-04-30', place: '', url: 'https://iclr.cc/Conferences/2027', added_by: '' },
+      { id: 'cf_aistats27', name: 'AISTATS 2027', full: 'International Conference on Artificial Intelligence and Statistics', field: 'Statistics and machine learning', start: '2027-05-03', end: '2027-05-06', place: 'Montréal, Canada', url: 'https://virtual.aistats.org/', added_by: '' },
+      { id: 'cf_icml27', name: 'ICML 2027', full: 'International Conference on Machine Learning', field: 'Machine learning', start: '2027-07-31', end: '2027-08-06', place: 'Rio de Janeiro, Brazil', url: 'https://icml.cc/Conferences/2027', added_by: '' },
+      { id: 'cf_acl27', name: 'ACL 2027', full: 'Annual Meeting of the Association for Computational Linguistics', field: 'Natural language processing', start: '2027-08-17', end: '2027-08-22', place: 'Kyoto, Japan', url: 'https://2027.aclweb.org/', added_by: '' }
+    ];
+
+    function person(id, name, title, inst, fields, bio, m, joined) {
+      return { id: id, name: name, title: title, institution_id: inst, fields: fields, bio: bio, orcid: '', scholar_url: '', website: '', openalex_id: '',
+        metrics: { works: m[0], citations: m[1], h: m[2] }, sample: true, joined: ago(joined * D) };
+    }
+    var people = [
+      person('p_sofia', 'Sofia Marchetti', 'Research Fellow in Statistics', 'i_lse', ['High dimensional statistics', 'Covariance estimation', 'Benchmarking'],
+        'I work on estimating large covariance matrices and on how we compare estimators fairly. I teach multivariate analysis to masters students.', [14, 212, 7], 60),
+      person('p_amara', 'Amara Okafor', 'Associate Professor of Computational Social Science', 'i_oxford', ['Political text', 'Stance detection', 'Survey methods'],
+        'I study how politicians talk about migration, using text as data. I run a group of eight research assistants and annotators.', [41, 1830, 19], 55),
+      person('p_lukas', 'Lukas Brandt', 'Postdoctoral Researcher', 'i_eth', ['Retrieval augmented generation', 'Privacy', 'AI in education'],
+        'I build language model systems that universities can run on their own hardware, and measure whether students learn from them.', [17, 390, 9], 52),
+      person('p_mei', 'Mei Tanaka', 'Research Software Engineer', 'i_ucl', ['GPU computing', 'Numerical linear algebra', 'Reproducibility'],
+        'I help research groups move their code to accelerators and keep it correct. Most of my time goes on eigensolvers.', [9, 140, 5], 50),
+      person('p_rahul', 'Rahul Menon', 'Senior Lecturer in Biomedical Informatics', 'i_qmul', ['Genomic foundation models', 'Interpretability', 'Variant effect prediction'],
+        'My lab builds sequence models of the genome that can explain their predictions, with a focus on variants linked to cancer.', [33, 1260, 16], 47),
+      person('p_hannah', 'Hannah Lindqvist', 'Lecturer in Financial Law', 'i_kcl', ['Digital assets', 'Financial regulation', 'Property law'],
+        'I write about how property law copes with assets that exist only on a ledger, and teach securities regulation.', [22, 310, 8], 44),
+      person('p_tomasz', 'Tomasz Kowalczyk', 'PhD Candidate in Applied Mathematics', 'i_cambridge', ['Geometric deep learning', 'Diffusion models', 'Hyperbolic geometry'],
+        'Third year PhD student. I work on generative models for data that lives on curved spaces.', [5, 48, 3], 40),
+      person('p_aisha', 'Aisha Rahman', 'Senior Lecturer in Natural Language Processing', 'i_oxford', ['Evaluation of language models', 'Causal reasoning', 'Construct validity'],
+        'I ask what benchmark scores actually measure. I review for too many venues and enjoy most of it.', [38, 2140, 21], 38),
+      person('p_carlos', 'Carlos Rivera', 'Lecturer in Economics', 'i_ucl', ['Causal inference', 'Econometrics', 'Text as data'],
+        'Applied econometrician. I use text to measure things that surveys miss.', [19, 720, 11], 33),
+      person('p_elena', 'Elena Petrova', 'Postdoctoral Fellow in Finance', 'i_lse', ['Liquidity risk', 'Stress testing', 'Replication'],
+        'I replicate stress testing models and write down what was needed to make them run.', [11, 160, 6], 30),
+      person('p_daniel', 'Daniel Mbeki', 'PhD Candidate in Computational Science', 'i_qmul', ['High performance computing', 'Performance portability', 'Sparse solvers'],
+        'I write solvers that have to run on whatever machine the allocation committee gives us.', [4, 31, 2], 22),
+      person('p_ingrid', 'Ingrid Solheim', 'Professor of Learning Sciences', 'i_eth', ['AI in education', 'Assessment', 'Higher education policy'],
+        'I study how students use generative AI when nobody is watching, and what that means for assessment.', [96, 6400, 38], 20),
+      person('p_noor', 'Noor Aziz', 'Research Associate in Operations Research', 'i_imperial', ['Optimisation', 'Supply chains', 'Decisions under uncertainty'],
+        'I model how supply chains respond when a supplier fails, and what a firm should hold in reserve.', [8, 95, 5], 16)
+    ];
+    var profiles = {};
+    people.forEach(function (p) { profiles[p.id] = p; });
+
+    var pubs = [];
+    function pub(pid, title, authors, venue, year, cited) {
+      pubs.push({ id: 'pub_' + pubs.length, profile_id: pid, title: title, authors: authors, venue: venue, year: year, cited_by: cited, doi: '', url: '', source: 'sample' });
+    }
+    pub('p_sofia', 'Shrinkage Without Tuning: A Comparison of Linear and Nonlinear Covariance Estimators', 'S. Marchetti, E. Petrova', 'Working paper', 2026, 3);
+    pub('p_sofia', 'When Is the Sample Covariance Good Enough?', 'S. Marchetti', 'Journal of Multivariate Methods', 2025, 41);
+    pub('p_sofia', 'A Benchmark of 153 Covariance Designs', 'S. Marchetti, M. Tanaka', 'Workshop on Reproducible Statistics', 2024, 27);
+    pub('p_amara', 'Stance in Parliamentary Debate: What Zero Shot Classifiers Miss', 'A. Okafor, C. Rivera and six others', 'Preprint', 2026, 2);
+    pub('p_amara', 'Annotating Irony in Political Speech', 'A. Okafor', 'Political Text Review', 2024, 96);
+    pub('p_amara', 'Measuring Asylum Rhetoric Across Three Parliaments', 'A. Okafor, A. Rahman', 'Comparative Politics Quarterly', 2023, 188);
+    pub('p_lukas', 'Running Retrieval Augmented Generation Inside a University', 'L. Brandt, I. Solheim', 'Learning at Scale', 2026, 5);
+    pub('p_lukas', 'What Students Ask a Course Assistant', 'L. Brandt', 'Computers and Learning', 2025, 44);
+    pub('p_mei', 'Double Precision Eigensolvers on Consumer and Data Centre GPUs', 'M. Tanaka, D. Mbeki', 'Workshop on Performance Engineering', 2025, 18);
+    pub('p_rahul', 'Explaining Variant Effect Predictions from a Genomic Language Model', 'R. Menon and four others', 'Genome Methods', 2026, 12);
+    pub('p_rahul', 'A Benchmark for Regulatory Variant Interpretation', 'R. Menon, A. Rahman', 'Bioinformatics Letters', 2024, 240);
+    pub('p_hannah', 'Who Owns a Token? Digital Assets and the Categories of Property Law', 'H. Lindqvist', 'Working paper', 2026, 1);
+    pub('p_hannah', 'Custody, Control and the Ledger', 'H. Lindqvist', 'Journal of Financial Regulation Studies', 2024, 52);
+    pub('p_tomasz', 'Diffusion Models on Hyperbolic Space: A Short Introduction', 'T. Kowalczyk', 'Preprint', 2026, 4);
+    pub('p_aisha', 'What Does a Causal Reasoning Benchmark Measure?', 'A. Rahman', 'Transactions on Language Evaluation', 2025, 310);
+    pub('p_aisha', 'Construct Validity for Language Model Evaluation: A Checklist', 'A. Rahman, A. Okafor', 'Evaluation Methods Workshop', 2024, 420);
+    pub('p_carlos', 'Text as an Instrument', 'C. Rivera', 'Journal of Applied Econometric Methods', 2025, 77);
+    pub('p_elena', 'Three Liquidity Stress Models, Replicated', 'E. Petrova, S. Marchetti', 'Working paper', 2026, 2);
+    pub('p_daniel', 'One Sparse Solver, Three GPU Vendors', 'D. Mbeki, M. Tanaka', 'Workshop on Performance Engineering', 2026, 1);
+    pub('p_ingrid', 'How Students Use Generative AI Outside the Classroom', 'I. Solheim, L. Brandt', 'Higher Education Research', 2025, 530);
+    pub('p_noor', 'Holding Stock Against Supplier Failure: A Robust Model', 'N. Aziz', 'Operations Research Notes', 2025, 14);
+
+    /* Data shared by the sample researchers. Invented, like their papers, so none of it has a link. */
+    var datasets = [], datasetUsers = [];
+    function data(id, owner, kind, title, about, format, size, licence, year, users, days) {
+      datasets.push({ id: id, owner_id: owner, kind: kind, title: title, about: about, format: format, size: size, licence: licence, year: year, url: '', created_at: ago(days * D) });
+      users.forEach(function (u) { datasetUsers.push([id, u]); });
+    }
+    data('d_stance', 'p_amara', 'Corpus', 'Parliamentary Stance Corpus', 'Parliamentary speeches from three parliaments, annotated for stance on asylum policy by trained coders. The codebook is included.',
+      'CSV and JSON Lines', '14,000 speeches', 'CC BY 4.0', 2026, ['p_aisha', 'p_carlos', 'p_sofia'], 2);
+    data('d_stress', 'p_elena', 'Replication files', 'Three Liquidity Stress Models: Replication Files', 'Code, parameters and synthetic balance sheets that reproduce three published liquidity stress models.',
+      'R and CSV', '3 models', 'MIT', 2026, ['p_sofia', 'p_hannah'], 9);
+    data('d_gpu', 'p_mei', 'Dataset', 'Eigensolver Timings on Consumer and Data Centre GPUs', 'Wall clock timings of double precision eigendecompositions across matrix sizes and seven GPUs, with the harness that collected them.',
+      'CSV', '12,600 runs', 'CC0', 2025, ['p_daniel', 'p_sofia'], 21);
+    data('d_questions', 'p_lukas', 'Dataset', 'What Students Ask a Course Assistant', 'Anonymised questions put to a course assistant over two terms, labelled by the kind of help asked for.',
+      'JSON Lines', '31,000 questions', 'On request', 2025, ['p_ingrid'], 30);
+    data('d_cov153', 'p_sofia', 'Benchmark', '153 Covariance Designs', 'The population covariance matrices used to compare shrinkage estimators, with scripts that regenerate every design.',
+      'NumPy arrays and Python', '153 designs', 'MIT', 2024, ['p_mei', 'p_elena', 'p_tomasz'], 44);
+    data('d_variants', 'p_rahul', 'Benchmark', 'Regulatory Variant Interpretation Benchmark', 'Curated regulatory variants labelled for their effect on gene expression, split by chromosome so that a model cannot memorise neighbours.',
+      'Parquet', '48,000 variants', 'CC BY 4.0', 2024, ['p_aisha', 'p_daniel'], 46);
+    data('d_checklist', 'p_aisha', 'Dataset', 'Construct Validity Annotations for 40 Benchmarks', 'Forty language model benchmarks, each scored against a construct validity checklist by two annotators.',
+      'CSV', '40 benchmarks', 'CC BY 4.0', 2024, ['p_amara', 'p_rahul', 'p_sofia', 'p_tomasz'], 37);
+
+    /* Opportunities shared by the sample researchers: grants, hackathons, fellowships and positions.
+       Invented, like the people who share them, so none has a link. The conferences above are real,
+       and so are the grants for writers further down. */
+    var opps = [], oppUsers = [];
+    function day(n) { return new Date(now + n * D * 60000).toISOString().slice(0, 10); }
+    function opp(id, kind, area, owner, title, about, detail, place, closes, start, end, users, days) {
+      opps.push({ id: id, kind: kind, area: area, owner_id: owner, title: title, funder: '', about: about, detail: detail, place: place, closes: closes, start: start, end: end, url: '', created_at: ago(days * D) });
+      users.forEach(function (u) { oppUsers.push([id, u]); });
+    }
+    opp('o_seed', 'grant', 'Statistics', 'p_sofia', 'Seed Funding for Reproducible Statistics', 'Small awards for projects that release their code and data, and say how long a rerun takes.',
+      'Up to £5,000', 'Open to any university', day(52), '', '', ['p_elena', 'p_mei'], 3);
+    opp('o_travel', 'grant', 'Machine learning', 'p_aisha', 'Travel Awards for Early Career Researchers in Evaluation', 'Covers travel and registration for one conference in 2027, for doctoral students and recent graduates who present evaluation work.',
+      'Travel and registration', 'Open to any university', day(74), '', '', ['p_tomasz', 'p_daniel', 'p_lukas'], 6);
+    opp('o_teach', 'grant', 'Education', 'p_ingrid', 'Teaching Innovation Fund: Assessment with Generative AI', 'Funds a term of redesigning one assessed piece of work, with an evaluation of what students did.',
+      'Up to CHF 20,000', 'Zurich, Switzerland', day(93), '', '', ['p_lukas'], 11);
+    opp('o_port', 'hackathon', 'High performance computing', 'p_mei', 'Port It in a Weekend', 'Bring a numerical code that runs on one vendor’s GPUs and leave with it running, and tested, on two.',
+      'Two days, teams of up to four', 'London, and online', day(40), day(54), day(55), ['p_daniel', 'p_sofia', 'p_tomasz'], 4);
+    opp('o_annotate', 'hackathon', 'Natural language processing', 'p_amara', 'Annotation Sprint: Irony in Parliamentary Speech', 'A day of annotating the hard cases together, to settle the codebook before the next release of the corpus.',
+      'One day', 'Oxford, United Kingdom', day(60), day(68), day(68), ['p_aisha', 'p_carlos'], 8);
+    opp('o_variant', 'hackathon', 'Genomics', 'p_rahul', 'Variant Effect Prediction Challenge', 'Teams explain the predictions of one genomic language model on a held out set of regulatory variants.',
+      'Two days, prizes for the clearest explanation', 'London, United Kingdom', day(88), day(103), day(104), ['p_aisha'], 13);
+    opp('o_visit', 'fellowship', 'Machine learning', 'p_lukas', 'Visiting Fellowship in Private Language Systems', 'Three months with the group, working on language model systems that a university can run on its own hardware.',
+      'Three months, stipend and travel', 'Zurich, Switzerland', day(90), '', '', ['p_sofia'], 5);
+    opp('o_jrf', 'fellowship', 'Law', 'p_hannah', 'Junior Research Fellowship in the Law of Digital Assets', 'For a lawyer or economist within three years of the doctorate.',
+      'Two years', 'London, United Kingdom', day(46), '', '', ['p_elena'], 15);
+    opp('o_postdoc', 'position', 'Genomics', 'p_rahul', 'Postdoctoral Researcher in Interpretable Genomic Foundation Models', 'A background in sequence models or statistical genetics would suit. The post starts in the spring.',
+      'Two years, full time', 'London, United Kingdom', day(41), '', '', ['p_aisha', 'p_sofia'], 1);
+    opp('o_rse', 'position', 'High performance computing', 'p_mei', 'Research Software Engineer, Accelerated Computing', 'Helps research groups move their code to accelerators and keep it correct.',
+      'Three years, full time', 'London, United Kingdom', day(63), '', '', ['p_daniel'], 9);
+    opp('o_ra', 'position', 'Economics', 'p_carlos', 'Research Assistant, Text as Data in Economics', 'Builds and documents text measures for two applied projects.',
+      'One year, part time', 'London, United Kingdom', day(20), '', '', [], 12);
+
+    /* Grants for writers. These are real, listed by The Grove itself and not by a member. The amount,
+       the terms and the closing date of each were checked against the funder's own page on the day
+       given in CHECKED; check them again before changing a line, and move CHECKED on when you do. */
+    var CHECKED = '2026-11-30';
+    function listed(id, title, funder, about, detail, place, closes, url) {
+      opps.push({ id: id, kind: 'grant', area: 'Writing', owner_id: '', title: title, funder: funder, about: about, detail: detail, place: place, closes: closes, start: '', end: '', url: url, checked: CHECKED, created_at: CHECKED + 'T12:00:00.000Z' });
+    }
+    listed('o_franklin', 'Franklin Research Grants', 'American Philosophical Society',
+      'For research travel and materials. Open to those with a doctorate or publications of doctoral quality.',
+      'Up to $7,000', '', '2026-12-01', 'https://www.amphilsoc.org/grants/franklin-research-grants');
+    listed('o_newberry', 'Short-Term Fellowships', 'Newberry Library',
+      'A month or two of research in the collections. Open to scholars with a doctorate, independent scholars included.',
+      '$3,000 a month, one to two months', 'Chicago, United States', '2026-12-04', 'https://www.newberry.org/research/fellowships/short-term-fellowships');
+    listed('o_aas', 'One to Two Month Residential Academic Research Fellowships', 'American Antiquarian Society',
+      'For research in American history and culture to 1900.',
+      '$2,400 a month, one to two months', 'Worcester, United States', '2027-01-15', 'https://www.americanantiquarian.org/academic-research-fellowships/1-2-month-residential');
+    listed('o_lcp', 'Short-Term Fellowships', 'Library Company of Philadelphia and Historical Society of Pennsylvania',
+      'Four weeks of research in the two collections. One fellowship is set aside for authors and public historians with no university tie.',
+      '$3,000 for four weeks', 'Philadelphia, United States', '2027-01-17', 'https://librarycompany.org/academic-programs/fellowships-2-2/short-term/');
+    listed('o_barzun', 'Jacques Barzun Sabbatical Fellowship in the History of Science', 'American Philosophical Society',
+      'For mid career and senior scholars on sabbatical, to finish a book on the history of science, technology or medicine.',
+      '$15,000 for four months', 'Philadelphia, United States', '2027-01-25', 'https://www.amphilsoc.org/grants/jacques-barzun-sabbatical-fellowship-history-science');
+    listed('o_caro', 'Robert and Ina Caro Research/Travel Fellowship', 'Biographers International Organization',
+      'For biographers writing in English, towards travel to archives or to places in the life of their subject. No fee, and no publishing contract is needed.',
+      'At least $2,500 each, for up to four biographers', 'Open to biographers anywhere', '2027-02-01', 'https://biographersinternational.org/topic/caro-researchtravel-fellowship');
+    listed('o_nerfc', 'New England Regional Fellowship Consortium', 'Massachusetts Historical Society',
+      'At least six weeks of research at three or more of the 29 institutions in the consortium, which the Society manages.',
+      '$5,000 for six weeks', 'New England, United States', '2027-02-01', 'https://www.masshist.org/fellowships/nerfc');
+    listed('o_aps', 'Short-Term Resident Research Fellowships', 'American Philosophical Society',
+      'One to three months in residence at the Library & Museum. Open to holders of a doctorate, doctoral candidates working on the dissertation and independent scholars with a degree.',
+      '$3,000 a month, one to three months', 'Philadelphia, United States', '2027-03-01', 'https://www.amphilsoc.org/grants/short-term-resident-research-fellowships');
+    listed('o_moody', 'Moody Research Grants', 'LBJ Foundation',
+      'Towards travel and living costs for research at the LBJ Presidential Library. This round is for research between June and December.',
+      '$600 to $3,000', 'Austin, United States', '2027-03-15', 'https://www.lbjlibrary.org/foundation/grants/moody-research-grant');
+
+    var follows = [
+      ['p_sofia', 'p_amara'], ['p_sofia', 'p_mei'], ['p_sofia', 'p_elena'], ['p_sofia', 'p_aisha'], ['p_sofia', 'p_lukas'],
+      ['p_amara', 'p_sofia'], ['p_amara', 'p_aisha'], ['p_amara', 'p_carlos'], ['p_mei', 'p_sofia'], ['p_mei', 'p_daniel'],
+      ['p_elena', 'p_sofia'], ['p_aisha', 'p_amara'], ['p_aisha', 'p_rahul'], ['p_rahul', 'p_aisha'], ['p_lukas', 'p_ingrid'],
+      ['p_ingrid', 'p_lukas'], ['p_carlos', 'p_amara'], ['p_daniel', 'p_mei'], ['p_tomasz', 'p_aisha'], ['p_hannah', 'p_elena'],
+      ['p_lukas', 'p_sofia'], ['p_tomasz', 'p_sofia']
+    ];
+
+    var posts = [
+      { id: 'po_1', author_id: 'p_amara', kind: 'paper', created_at: ago(38),
+        body: 'New preprint from the group. We annotated 14,000 parliamentary speeches for stance on asylum policy and tested whether zero shot classifiers agree with trained coders. They agree on the easy cases and split on irony. The data and the codebook are open.',
+        paper: { title: 'Stance in Parliamentary Debate: What Zero Shot Classifiers Miss', venue: 'Preprint', year: 2026, url: '' }, likes: ['p_aisha', 'p_carlos', 'p_sofia', 'p_lukas'] },
+      { id: 'po_2', author_id: 'p_mei', kind: 'question', created_at: ago(2 * H + 10),
+        body: 'Does anyone have a reliable way to time eigendecompositions on a GPU where double precision runs at a fraction of single precision speed? Our wall clock numbers move by 20% between runs on the same node.',
+        paper: null, likes: ['p_daniel', 'p_sofia'] },
+      { id: 'po_3', author_id: 'p_rahul', kind: 'opportunity', created_at: ago(5 * H),
+        body: 'We are recruiting a postdoc in interpretable genomic foundation models: two years, starting in the spring. A background in sequence models or statistical genetics would suit. Message me for the details.',
+        paper: null, likes: ['p_aisha', 'p_tomasz', 'p_ingrid'] },
+      { id: 'po_4', author_id: 'p_lukas', kind: 'update', created_at: ago(9 * H),
+        body: 'Our privacy preserving course assistant went live with 300 students this week. First lesson: the quality of retrieval matters far more than the choice of model.',
+        paper: null, likes: ['p_ingrid', 'p_sofia', 'p_aisha', 'p_mei', 'p_amara'] },
+      { id: 'po_5', author_id: 'p_sofia', kind: 'question', created_at: ago(22 * H),
+        body: 'Teaching high dimensional statistics again this term. If you have a favourite small data set where the sample covariance fails visibly, I would like to borrow it.',
+        paper: null, likes: ['p_elena', 'p_mei'] },
+      { id: 'po_6', author_id: 'p_hannah', kind: 'paper', created_at: ago(D + 3 * H),
+        body: 'A working paper on whether a token can be owned in the way a chattel can, and what follows for insolvency if it cannot. Comments are very welcome before I send it out.',
+        paper: { title: 'Who Owns a Token? Digital Assets and the Categories of Property Law', venue: 'Working paper', year: 2026, url: '' }, likes: ['p_elena'] },
+      { id: 'po_7', author_id: 'p_aisha', kind: 'update', created_at: ago(D + 8 * H),
+        body: 'Reviewing season. A request to authors: if your benchmark reports a single headline number, please tell us what that number is supposed to measure.',
+        paper: null, likes: ['p_amara', 'p_sofia', 'p_rahul', 'p_tomasz', 'p_carlos', 'p_lukas'] },
+      { id: 'po_8', author_id: 'p_carlos', kind: 'opportunity', created_at: ago(2 * D),
+        body: 'Call for papers: a workshop on causal inference with text as data, in London on 14 - 15 May. Extended abstracts of two pages, due on 20 February.',
+        paper: null, likes: ['p_amara'] },
+      { id: 'po_9', author_id: 'p_elena', kind: 'paper', created_at: ago(2 * D + 6 * H),
+        body: 'Our replication of three well known liquidity stress models is finished. Two reproduce within rounding. The third depends on a data vintage that no longer exists. The notes and the code are in the repository.',
+        paper: { title: 'Three Liquidity Stress Models, Replicated', venue: 'Working paper', year: 2026, url: '' }, likes: ['p_sofia', 'p_hannah'] },
+      { id: 'po_10', author_id: 'p_tomasz', kind: 'question', created_at: ago(3 * D),
+        body: 'Is there a clear reference for heat kernels on hyperbolic space that does not assume a physics background? It is for a reading group next month.',
+        paper: null, likes: ['p_sofia'] },
+      { id: 'po_11', author_id: 'p_daniel', kind: 'question', created_at: ago(3 * D + 9 * H),
+        body: 'What do people use for kernels that have to run on both AMD and NVIDIA GPUs? We are choosing between Kokkos and writing everything twice.',
+        paper: null, likes: ['p_mei'] },
+      { id: 'po_12', author_id: 'p_ingrid', kind: 'update', created_at: ago(4 * D + 2 * H),
+        body: 'The slides from yesterday’s talk on generative AI in assessment are up. The short version: students use it to have things explained far more than to have things written.',
+        paper: null, likes: ['p_lukas', 'p_aisha'] }
+    ];
+
+    var comments = [
+      { id: 'co_1', post_id: 'po_1', author_id: 'p_aisha', created_at: ago(30), body: 'The irony result matches what we see in the reasoning benchmarks. Is the codebook in the repository as well?' },
+      { id: 'co_2', post_id: 'po_1', author_id: 'p_amara', created_at: ago(24), body: 'Yes, with the disagreements between coders left in.' },
+      { id: 'co_3', post_id: 'po_2', author_id: 'p_daniel', created_at: ago(H + 40), body: 'Pin the host threads and discard the first three runs. Most of our variance came from the CPU side.' },
+      { id: 'co_4', post_id: 'po_2', author_id: 'p_sofia', created_at: ago(H + 5), body: 'Same here. We now report the median of ten and the spread next to it.' },
+      { id: 'co_5', post_id: 'po_5', author_id: 'p_elena', created_at: ago(20 * H), body: 'Daily returns for 200 stocks over one year. It fails in a way students remember.' },
+      { id: 'co_6', post_id: 'po_7', author_id: 'p_rahul', created_at: ago(D + 5 * H), body: 'Seconded, from the genomics side.' },
+      { id: 'co_7', post_id: 'po_10', author_id: 'p_sofia', created_at: ago(2 * D + 20 * H), body: 'Davies, Heat Kernels and Spectral Theory. The part on hyperbolic space is the gentlest I know.' }
+    ];
+
+    function community(id, name, theme, description, by, channels) {
+      return { id: id, name: name, theme: theme, description: description, created_by: by,
+        channels: channels.map(function (c) { return { id: id.replace('c_', 'ch_') + '_' + c[0], name: c[0], topic: c[1] }; }) };
+    }
+    var communities = {};
+    [
+      community('c_eval', 'Evaluation and benchmarking', 'Methods', 'How we measure models and estimators, and what the measurements mean.', 'p_aisha',
+        [['general', 'Anything about evaluation'], ['papers', 'New work worth reading'], ['methods', 'Design questions and statistics']]),
+      community('c_genomics', 'Genomic foundation models', 'Life sciences', 'Sequence models of DNA: training, interpretation and variant effects.', 'p_rahul',
+        [['general', 'Introductions and news'], ['papers', 'New work worth reading'], ['datasets', 'Data sets and benchmarks']]),
+      community('c_law', 'AI and the law', 'Law', 'Regulation, liability and legal reasoning by and about machines.', 'p_hannah',
+        [['general', 'Open discussion'], ['cases', 'Decisions and consultations'], ['reading', 'Reading group']]),
+      community('c_hpc', 'HPC for statistics', 'Computing', 'Running statistical methods on clusters and accelerators.', 'p_mei',
+        [['general', 'Open discussion'], ['gpu', 'Accelerators and precision'], ['help', 'Ask for help']]),
+      community('c_css', 'Computational social science', 'Social sciences', 'Text, networks and surveys as data.', 'p_amara',
+        [['general', 'Open discussion'], ['data', 'Corpora and data sets'], ['jobs', 'Positions and calls']]),
+      community('c_geometry', 'Geometry and diffusion', 'Mathematics', 'Generative models on manifolds and the geometry behind them.', 'p_tomasz',
+        [['general', 'Open discussion'], ['papers', 'New work worth reading']])
+    ].forEach(function (c) { communities[c.id] = c; });
+
+    var memberships = [
+      ['c_eval', 'p_aisha'], ['c_eval', 'p_sofia'], ['c_eval', 'p_amara'], ['c_eval', 'p_rahul'], ['c_eval', 'p_mei'], ['c_eval', 'p_tomasz'],
+      ['c_genomics', 'p_rahul'], ['c_genomics', 'p_aisha'],
+      ['c_law', 'p_hannah'], ['c_law', 'p_elena'],
+      ['c_hpc', 'p_mei'], ['c_hpc', 'p_daniel'], ['c_hpc', 'p_sofia'], ['c_hpc', 'p_lukas'],
+      ['c_css', 'p_amara'], ['c_css', 'p_carlos'], ['c_css', 'p_aisha'],
+      ['c_geometry', 'p_tomasz'], ['c_geometry', 'p_sofia']
+    ];
+
+    var cm = [];
+    function say(channel, who, mins, body) { cm.push({ id: 'cm_' + cm.length, channel_id: channel, author_id: who, created_at: ago(mins), body: body }); }
+    say('ch_eval_general', 'p_aisha', 2 * D + 4 * H, 'Welcome. Use this channel for anything that does not fit elsewhere.');
+    say('ch_eval_general', 'p_amara', D + 6 * H, 'Has anyone here reported agreement between annotators alongside model accuracy in the same table? I am looking for a layout that reviewers will accept.');
+    say('ch_eval_general', 'p_aisha', D + 5 * H + 30, 'We put the human ceiling in the first row and never had a complaint.');
+    say('ch_eval_general', 'p_mei', 5 * H, 'Question from the systems side: when you publish a benchmark, do you record the hardware as part of the result?');
+    say('ch_eval_general', 'p_sofia', 4 * H + 40, 'We do now. Device, driver, precision and thread count. It changed more conclusions than we expected.');
+    say('ch_eval_general', 'p_rahul', 95, 'Useful. We only record the GPU model, which is clearly not enough.');
+    say('ch_eval_papers', 'p_aisha', 3 * D, 'Sharing our checklist on construct validity. Tell me what is missing.');
+    say('ch_eval_papers', 'p_tomasz', 2 * D + 2 * H, 'Read it on the train. The section on what a held out set does not tell you should be required reading.');
+    say('ch_eval_methods', 'p_sofia', 26 * H, 'How do people choose the number of bootstrap resamples when each cell of the design is expensive? We settled on 2,000 over design points and I would like to hear alternatives.');
+    say('ch_eval_methods', 'p_amara', 25 * H, 'Cluster on whatever you would have randomised and stop when the interval stops moving. For us that was about 1,000.');
+    say('ch_hpc_general', 'p_mei', 3 * D, 'This community is for people running statistics on shared machines. Say hello and tell us what you run.');
+    say('ch_hpc_general', 'p_daniel', 2 * D + 20 * H, 'Sparse solvers on an AMD cluster. Mostly waiting in the queue.');
+    say('ch_hpc_gpu', 'p_sofia', 7 * H, 'Has anyone measured how much slower double precision is on the consumer cards? Our timings on a T4 look odd.');
+    say('ch_hpc_gpu', 'p_mei', 6 * H + 30, 'On that card double precision runs at about a thirty second of single. For small matrices the host CPU can win.');
+    say('ch_hpc_gpu', 'p_lukas', 6 * H, 'That explains a result I had written off as noise.');
+    say('ch_hpc_help', 'p_daniel', 28 * H, 'Slurm question: is there a way to request a node with a particular driver version?');
+    say('ch_geometry_general', 'p_tomasz', 2 * D, 'Reading group starts next month. First paper to be decided here.');
+    say('ch_geometry_general', 'p_sofia', D + 12 * H, 'I can present the Brownian motion background if that helps.');
+    say('ch_genomics_general', 'p_rahul', 4 * D, 'Welcome. Introduce yourself and say which genome you spend your days with.');
+    say('ch_genomics_papers', 'p_aisha', 3 * D + 3 * H, 'Is anyone evaluating these models on variants outside coding regions? I would like to compare notes on the metrics.');
+    say('ch_law_general', 'p_hannah', 5 * D, 'Welcome. Lawyers and technical people are equally welcome here.');
+    say('ch_law_cases', 'p_elena', 2 * D + 5 * H, 'Is there a readable summary of the latest consultation on stablecoin custody?');
+    say('ch_css_general', 'p_amara', 6 * D, 'Welcome to the community. Share what you are working on.');
+    say('ch_css_jobs', 'p_carlos', 2 * D, 'Workshop on causal inference with text as data, London, 14 - 15 May. Abstracts due on 20 February.');
+
+    var conversations = [
+      { id: 'cv_1', a: 'p_sofia', b: 'p_amara' },
+      { id: 'cv_2', a: 'p_sofia', b: 'p_mei' },
+      { id: 'cv_3', a: 'p_sofia', b: 'p_lukas' },
+      { id: 'cv_4', a: 'p_sofia', b: 'p_rahul' }
+    ];
+    var dms = [];
+    function dm(cv, who, mins, body, unread) { dms.push({ id: 'dm_' + dms.length, conversation_id: cv, sender_id: who, created_at: ago(mins), body: body, read_at: unread ? null : ago(Math.max(mins - 2, 0)) }); }
+    dm('cv_1', 'p_amara', 2 * D + 3 * H, 'Sofia, would you give our methods seminar a talk in the spring? The group keeps asking about covariance shrinkage.');
+    dm('cv_1', 'p_sofia', 2 * D + 2 * H, 'Gladly. Any Thursday in March works for me.');
+    dm('cv_1', 'p_amara', 2 * D + H, 'Thursday 12 March, 2pm, then. I will send the room.');
+    dm('cv_1', 'p_sofia', 2 * D + 50, 'In the diary. Thank you.');
+    dm('cv_1', 'p_amara', 44, 'Room confirmed: the seminar room on the second floor. Could you send a title by Friday?', true);
+    dm('cv_2', 'p_sofia', 8 * H, 'Are the T4 timings from last week final?');
+    dm('cv_2', 'p_mei', 7 * H + 30, 'Final apart from the two runs I am repeating. The rerun finishes tonight.');
+    dm('cv_2', 'p_mei', 3 * H, 'Rerun finished. The numbers hold. I have pushed the table.', true);
+    dm('cv_2', 'p_mei', 3 * H - 1, 'One oddity: the host CPU beats the GPU for the smallest matrices.', true);
+    dm('cv_3', 'p_lukas', 3 * D, 'Thanks for the pointer on bootstrap intervals. It tidied up our evaluation section.');
+    dm('cv_3', 'p_sofia', 3 * D - 30, 'Good to hear. Send the draft when it is ready.');
+    dm('cv_4', 'p_rahul', 5 * D, 'Do you know a statistician who might want a postdoc in genomics? The advert went up today.');
+    dm('cv_4', 'p_sofia', 5 * D - 60, 'I will pass it to two people in our department.');
+
+    return {
+      version: 2, meId: null, profiles: profiles, pubs: pubs, institutions: institutions, follows: follows, posts: posts, comments: comments,
+      communities: communities, memberships: memberships, cmessages: cm, conversations: conversations, dms: dms, conferences: conferences, attending: [],
+      labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, nearbyNotify: false
+    };
+  };
+})();

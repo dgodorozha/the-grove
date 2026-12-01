@@ -1,0 +1,168 @@
+# Putting The Grove online with real accounts
+
+The site is published on GitHub Pages. Accounts, profiles, posts and messages are kept in a Supabase project on its free plan.
+
+## What is already done
+
+The Supabase side was set up on 30 November 2026.
+
+- **The project.** It is called `colloquy`, in the Colloquy organisation, in London (`eu-west-2`): the names they were given before the site became The Grove. No visitor sees either, and both can be changed in Supabase's own settings. Its address is `https://rghvwlupjvbtznqrzpgc.supabase.co`.
+- **The tables and the rules.** `supabase/schema.sql` has been run: 23 tables, with row level security switched on for every one of them.
+- **What The Grove lists itself.** `supabase/seed.sql` has been run: the 8 universities, the 6 conferences and the 9 grants for writers. It adds no invented people, so the hosted site starts with no members.
+- **Photos.** The storage bucket for the photos across the top of profiles is there, with its rules. So is the function that keeps photos at Cloudinary instead, which waits for a Cloudinary key (see More room for photos, below).
+- **The site.** `js/config.js` says `mode: 'supabase'` and holds the project's address and its publishable key. The publishable key is meant to be public: what anyone may read or change is decided by the rules in `schema.sql`. Never put a secret key (`sb_secret_`) or a `service_role` key in the site.
+- **The repository.** The files were pushed to `dgodorozha/the-grove` on GitHub on 1 December 2026, `js/config.js` among them, as it is.
+
+How it was checked:
+
+- The tables, rules, permissions and indexes on the project were compared with the copy the tests run on. They are the same.
+- The rules were then tried on the project itself. Three throwaway accounts and a visitor went through 56 checks between them: posting in someone else's name, reading a conversation between two other people, forging a verified ORCID iD, putting a photo in someone else's folder, removing an account, and so on. Each was allowed or refused as intended. All of it was undone afterwards, so the project holds no accounts.
+- Supabase's own report on the project shows one security notice, and it is intended: a member who has signed in can call the function that removes their own account. It also lists indexes that have not been used yet, which is what an empty database looks like.
+
+What could not be tried from here is the published site talking to the project, and the sign in email. Steps 1 to 3 below are that test.
+
+## What is left to do
+
+### 1. Switch GitHub Pages on
+
+The files of the site are in the repository `dgodorozha/the-grove` (https://github.com/dgodorozha/the-grove), on the branch `main`. GitHub does not publish a repository until it is told to.
+
+Open the repository's Settings, then Pages (https://github.com/dgodorozha/the-grove/settings/pages). Under Build and deployment choose Deploy from a branch, then `main` and `/ (root)`, and save.
+
+The site appears at `https://dgodorozha.github.io/the-grove/` a few minutes later. GitHub says it can take up to ten. Anyone can read it from that moment. Signing in needs the steps below.
+
+### 2. Tell Supabase where the site is
+
+In the project, open Authentication, then URL Configuration (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/url-configuration).
+
+- Site URL: `https://dgodorozha.github.io/the-grove/`
+- Redirect URLs: add `https://dgodorozha.github.io/the-grove/**`
+
+Until this is done, the link in the sign in email leads to an address on the reader's own computer, where there is nothing.
+
+### 3. Try it with your own address
+
+Open the site, choose Continue with email, and use the address of your Supabase account. For now Supabase sends email only to members of the project's organisation, and only two emails an hour.
+
+The email holds a link and no code, so leave the box for the code empty and open the link. It brings you back to The Grove signed in, and you make your profile. You are the first member. In the project, Table Editor shows the row in `profiles`.
+
+### 4. Connect a mail service before inviting anyone
+
+Until this is done nobody outside the organisation can sign in: the site tells them that The Grove cannot send email to their address yet. It also has to come before step 5. On a free project made after 3 June 2026, Supabase keeps its own wording for the emails until the project sends them through a mail service of its own.
+
+There are two ways to get one.
+
+- **A domain of your own.** The services that Supabase's guide names (Resend, Amazon SES, Postmark, SendGrid, ZeptoMail and Brevo) send on behalf of a domain, not of an address at Gmail or at a university. Resend, for one, sends only to your own address until a domain is confirmed with it. A domain costs roughly £10 a year. With one, Resend's free plan allows 100 emails a day and 3,000 a month, and Brevo's 300 a day. The emails then come from an address at the domain, and the site itself can move to the domain later.
+- **A Gmail account made for The Grove.** It costs nothing and needs no domain. Gmail lets a personal account send 500 emails a day. Switch on 2-Step Verification for the account and create an app password. The settings are then: host `smtp.gmail.com`, port `465`, user name the Gmail address, password the app password, and the same Gmail address as the address the emails come from. Changing the account's own password cancels the app password, and no sign in email goes out until a new one is entered.
+
+Then, in the project, open Authentication, then Emails, then SMTP Settings (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/smtp). Switch on custom SMTP and enter the host, the port, the user name and the password from the service, and the address and name the emails should come from.
+
+Custom SMTP is included in the free plan. Once it is saved, email goes to any address, 30 an hour to begin with. Raise that under Authentication, Rate Limits (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/rate-limits) when you need to.
+
+### 5. Put the code in the sign in email
+
+Members sign in with a code sent to their email address. Supabase's own email holds a link and no code, so two templates need changing once step 4 is done. In the project, open Authentication, then Emails (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/templates). Open the template called Confirm signup, and then the one called Magic Link (the first is sent the first time someone signs in, the second every time after). Give both the same subject and body.
+
+Subject:
+
+```
+Your code for The Grove
+```
+
+Body:
+
+```
+<h2>Your code for The Grove</h2>
+<p>Enter this code on The Grove to sign in:</p>
+<p style="font-size:24px;letter-spacing:4px"><strong>{{ .Token }}</strong></p>
+<p>Or open this link: <a href="{{ .ConfirmationURL }}">sign in to The Grove</a></p>
+<p>If you did not ask for this, ignore this email.</p>
+```
+
+A code is better than a link alone for university addresses: some mail systems open every link to check it, which uses the link up before the person clicks it.
+
+Then sign in once more, with an address that is not in the organisation, to see the code arrive. If the email still holds a link and no code, the template has not been saved for that kind of email.
+
+## More room for photos: Cloudinary
+
+Supabase's free plan keeps 1 GB of files. Cloudinary's free plan has no end date and asks for no payment card. It gives 25 credits a month, and a credit is 1 GB stored or 1 GB viewed. The Grove can keep members' photos there instead.
+
+The project is ready for it. A function on the project called `photos` (its source is `supabase/functions/photos/index.ts`) takes a photo from a member, checks who they are, and keeps it at Cloudinary. The Cloudinary key stays on the project as a secret. It is never in the site. Until a key is there, photos go to Supabase storage as before, so nothing breaks in the meantime.
+
+What is left to do:
+
+1. Open a free account at cloudinary.com.
+2. In the Cloudinary console, find three values. The cloud name is on the Dashboard. The API key and the API secret are under Settings, API Keys.
+3. In the Supabase project, open Edge Functions, then Secrets (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/functions/secrets). Add three secrets, named exactly:
+   - `CLOUDINARY_CLOUD_NAME`
+   - `CLOUDINARY_API_KEY`
+   - `CLOUDINARY_API_SECRET`
+4. Open `https://rghvwlupjvbtznqrzpgc.supabase.co/functions/v1/photos` in a browser. The function tries the key by keeping a one pixel picture at Cloudinary and removing it again. If that works it switches the site over and says so. If something is wrong it says what, and changes nothing.
+
+From then on a new photo goes to Cloudinary. A photo already in Supabase storage stays where it is until its owner replaces it. Each member has one photo at Cloudinary, kept as `colloquy/covers/` followed by the id of their account, so a new photo takes the place of the old one and no member can fill the storage. Removing a photo, or an account, removes the file at Cloudinary.
+
+How this was checked: the function was run here against a stand in for Cloudinary that checks every request with Cloudinary's own library, and the site was tested with it in a browser. On the project itself the function is deployed and answers, and it can read and save its setting. What could not be tried is Cloudinary itself, which needs your key. Step 4 is that test.
+
+Things to know:
+
+- **Keep the secrets in place.** Once photos are at Cloudinary the function needs the key to add, replace or remove one. Without it the photos already there still show, but a member who has one cannot remove their account.
+- **What the credits cover.** Storing, viewing and transformations (1,000 to a credit) all draw on the same 25. The Grove shows photos as they were stored and uses no transformations. Cloudinary describes the free limits as soft: when they are passed it asks you to move to a paid plan.
+- **Stopping others using your credits.** Anyone who knows the address of a photo can ask Cloudinary for altered versions of it, and each new version counts as a transformation. Cloudinary's Settings, Security has Strict transformations, which refuses these. After switching it on, check that a profile photo still shows.
+- **The privacy notice.** Once this is on, photos are kept by Cloudinary, so the notice should say so.
+- **Going back.** Do not take the secrets away to go back to Supabase storage. Ask for the photos to be moved back first.
+
+## Signing in with ORCID (optional)
+
+This part is written from the documentation of Supabase and ORCID. Everything on The Grove's side is tested, but the visit to orcid.org itself could not be tried without your credentials, so try it once before telling anyone.
+
+1. At orcid.org, sign in, open your name at the top right, then Developer Tools, and register for public API credentials. It is free for non commercial use and needs a verified email address on your ORCID record. It asks for a name, a website and a description, which people see when they sign in.
+2. In the Supabase project, open Authentication, then Sign In/Providers (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/providers), then New Provider. Choose Auto-discovery (OIDC).
+   - Identifier: `custom:orcid`
+   - Client ID and Client Secret: from step 1
+   - Issuer URL: `https://orcid.org`
+   - Scopes: `openid` (Supabase adds it by itself if it is left out)
+   - Allow signing in without an email address, because ORCID does not pass one on. Supabase's documentation calls this setting `email_optional`.
+3. The form shows a Callback URL. Copy it into the redirect URIs of the ORCID application from step 1 and save both.
+4. In `js/config.js` set `orcidProvider: 'custom:orcid'` and publish.
+
+The site then offers Sign in with ORCID. An iD that arrives this way is marked verified on the profile. An iD that is typed in is shown but never marked verified. The free plan allows three custom providers.
+
+If orcid.org sends people back with an error, Supabase's documentation describes two more settings on the provider, `pkce_enabled` and `skip_nonce_check`, for services that do not support those two checks.
+
+## What to know before inviting people
+
+- **Personal data.** From this point you hold real people's names, email addresses and messages. Publish a short privacy notice saying what is kept, where and why, and how to have it removed. Settings has Remove my account, which removes a member's profile, photo, posts and messages, and their sign in.
+- **Who can see what.** Profiles, publications, posts, communities and opportunities can be read by anyone, signed in or not. Messages between two people can be read only by those two. Email addresses are kept by Supabase Auth and are in none of the tables the site reads.
+- **Moderation.** There is no moderation screen yet. Anything can be removed in Table Editor: deleting a row from `posts` or `profiles` removes what hangs on it. A photo is removed under Storage, in the bucket called `covers`, or in Cloudinary's Media Library once photos are kept there.
+- **Backups.** The free plan keeps none. Export the tables from time to time (Table Editor, or `pg_dump` with the connection string under Connect).
+- **Pausing.** A free project is paused when the database sees too little use over a week. Supabase says that a few requests a day are enough to keep it awake, and that it sends a warning email about a week before pausing. While a project is paused the site cannot load, and says so. A paused project is resumed from the dashboard with its data as it was. Supabase gives a limited time for this (its page currently says a year), so do not leave a paused project for long.
+- **Size.** When the site opens it fetches everything that is public, then keeps itself up to date. That is simple and quick for the first few thousand members. Beyond that the lists should be fetched a page at a time, which changes `js/store-supabase.js` and nothing else.
+
+## What the free plan gives
+
+As Supabase states it on 30 November 2026:
+
+- 50,000 monthly active users
+- a 500 MB database, 1 GB of file storage (the photos across the top of profiles, until Cloudinary is connected) and 5 GB of data transfer a month
+- 500,000 calls a month to functions such as `photos`
+- two active projects
+- a free project is paused after a week with too little activity, and can be resumed from the dashboard
+- no automatic backups
+
+## Changing things later
+
+- New universities, conferences or listed grants: edit `js/seed.js`, ask for `supabase/seed.sql` to be written again from it, and run that file in SQL Editor.
+- A new version of `supabase/schema.sql`: paste the whole file into SQL Editor and run it. It can be run any number of times. It removes nothing that members have added, and it puts the rules back as the file has them.
+- Going back to the preview: set `mode: 'local'` in `js/config.js`.
+- A new version of the site: put the changed files in the repository and push. GitHub Pages publishes them a few minutes later.
+- When an update to the site arrives, keep your own `js/config.js`.
+
+## Setting up another project from nothing
+
+Should the project ever need to be made again:
+
+1. At supabase.com choose New project. It asks for a database password. Keep it somewhere safe. The site never uses it.
+2. In the project, open SQL Editor. Paste the whole of `supabase/schema.sql` and run it, then the whole of `supabase/seed.sql`.
+3. Open Connect, copy the Project URL and the publishable key (it starts with `sb_publishable_`), and put them in `js/config.js` as `supabaseUrl` and `supabaseKey`.
+4. Do steps 2, 4 and 5 above again in the new project.
+5. For photos at Cloudinary, the new project needs the function as well: `supabase/functions/photos/index.ts`, deployed as an Edge Function called `photos` with Verify JWT switched off. With the Supabase command line that is `supabase functions deploy photos --no-verify-jwt`. Then add the three secrets and open the function's address, as in More room for photos.

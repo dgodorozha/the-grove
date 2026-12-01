@@ -1,0 +1,773 @@
+/* The data layer. Every page talks to CQ.store and nothing else, and every call returns a promise.
+   Everything the pages show is held in one object, db. In local mode it is kept in the visitor's own
+   browser. In hosted mode (mode: 'supabase' in js/config.js) it mirrors the database: js/store-supabase.js
+   fills it when the site opens and sends each change on, and the code below is the same for both. */
+(function () {
+  'use strict';
+  var CQ = window.CQ = window.CQ || {};
+  var KEY = 'colloquy.local.v2';
+  var db = null;
+  var listeners = [];
+
+  function load() {
+    try {
+      var raw = window.localStorage.getItem(KEY);
+      if (raw) { var parsed = JSON.parse(raw); if (parsed && parsed.version === 2) return upgrade(parsed); }
+    } catch (e) { /* storage unavailable or damaged: fall through to a fresh copy */ }
+    return CQ.seed();
+  }
+  /* A copy saved by an earlier version gains what has been added since and keeps everything else. */
+  function upgrade(d) {
+    var fresh = CQ.seed();
+    if (!d.labs || !d.labMembers) {
+      d.labs = fresh.labs;
+      d.labMembers = fresh.labMembers.filter(function (x) { return d.profiles[x[1]]; });
+    }
+    Object.keys(fresh.institutions).forEach(function (k) {
+      if (!d.institutions[k]) d.institutions[k] = fresh.institutions[k];
+      else if (!d.institutions[k].short) d.institutions[k].short = fresh.institutions[k].short;
+    });
+    Object.keys(fresh.profiles).forEach(function (k) {
+      if (d.profiles[k]) return;
+      d.profiles[k] = fresh.profiles[k];
+      fresh.pubs.forEach(function (x) { if (x.profile_id === k) d.pubs.push(x); });
+    });
+    if (!d.datasets) { d.datasets = fresh.datasets.filter(function (x) { return d.profiles[x.owner_id]; }); d.datasetUsers = fresh.datasetUsers.filter(function (x) { return d.profiles[x[1]]; }); }
+    if (!d.opps) { d.opps = fresh.opps.filter(function (x) { return x.owner_id && d.profiles[x.owner_id]; }); d.oppUsers = fresh.oppUsers.filter(function (x) { return d.profiles[x[1]]; }); }
+    /* What The Grove lists itself is taken from the seed each time, so a corrected date reaches saved copies. */
+    var listed = {};
+    fresh.opps.forEach(function (x) { if (!x.owner_id) listed[x.id] = x; });
+    d.opps = d.opps.filter(function (x) { return x.owner_id || !listed[x.id]; }).concat(Object.keys(listed).map(function (k) { return listed[k]; }));
+    return d;
+  }
+  /* Hosted mode: a change is sent to the database when it is saved, and whatever is answered next waits
+     until the database has taken it. If it is refused, the answer is the reason. */
+  var backend = null, writing = null;
+  function save() {
+    if (backend) {
+      var p = backend.push(db);
+      writing = p;
+      p.then(function () { if (writing === p) writing = null; }, function () { if (writing === p) writing = null; });
+      return;
+    }
+    try { window.localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* private window: keep going in memory */ }
+  }
+  function emit(type, detail) { listeners.forEach(function (fn) { try { fn(type, detail); } catch (e) { /* a listener must not break a write */ } }); }
+  function ok(v) { return writing ? writing.then(function () { return v; }) : Promise.resolve(v); }
+  /* Whether orcid.org vouched for this iD when the member signed in. The database decides this for itself
+     as well (see check_orcid in supabase/schema.sql); this keeps the page in step until it is next loaded. */
+  function vouched(orcid) { var w = backend && backend.who(); return !!(orcid && w && w.orcid && w.orcid === String(orcid).toUpperCase()); }
+  function localOnly() { return Promise.reject(new Error('That belongs to the preview and is not part of the hosted site.')); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function me() { return db.meId ? db.profiles[db.meId] || null : null; }
+  function needMe() { var m = me(); if (!m) throw new Error('Sign in first.'); return m; }
+  function inst(id) { return id ? db.institutions[id] || null : null; }
+  function has(pairs, a, b) { return pairs.some(function (p) { return p[0] === a && p[1] === b; }); }
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function matches(text, q) { return norm(text).indexOf(norm(q)) !== -1; }
+
+  function lite(p) {
+    if (!p) return { id: '', name: 'Former member', title: '', institution_id: '', institution_name: '' };
+    var i = inst(p.institution_id);
+    return { id: p.id, name: p.name, title: p.title || '', institution_id: p.institution_id || '', institution_name: i ? i.name : '', fields: p.fields || [] };
+  }
+  /* A cover photo is a long string, so it travels only with the one profile that is being shown. */
+  function full(p, withCover) {
+    var m = me(), i = inst(p.institution_id), bare = p;
+    if (p.cover && !withCover) { bare = {}; Object.keys(p).forEach(function (k) { if (k !== 'cover') bare[k] = p[k]; }); }
+    var v = clone(bare);
+    v.hasCover = !!p.cover;
+    v.institution = i ? clone(i) : null;
+    v.institution_name = i ? i.name : '';
+    v.followers = db.follows.filter(function (f) { return f[1] === p.id; }).length;
+    v.following = db.follows.filter(function (f) { return f[0] === p.id; }).length;
+    v.isMe = !!m && m.id === p.id;
+    v.isFollowing = !!m && has(db.follows, m.id, p.id);
+    v.followsMe = !!m && has(db.follows, p.id, m.id);
+    v.pubCount = db.pubs.filter(function (x) { return x.profile_id === p.id; }).length;
+    v.postCount = db.posts.filter(function (x) { return x.author_id === p.id; }).length;
+    v.labs = db.labMembers.filter(function (x) { return x[1] === p.id && db.labs[x[0]]; }).map(function (x) { var g = db.labs[x[0]]; return { id: g.id, name: g.name, kind: g.kind }; });
+    return v;
+  }
+  /* Opportunities as the pages show them. One with no owner was listed by The Grove itself.
+     when: 'closed' for what is over, 'any' for everything, otherwise what is open or still to come. */
+  function oppList(opts) {
+    var m = me(), today = new Date().toISOString().slice(0, 10);
+    var list = db.opps.filter(function (x) { return (!x.owner_id || db.profiles[x.owner_id]) && (!opts.kind || x.kind === opts.kind); }).map(function (x) {
+      var v = clone(x), o = x.owner_id ? db.profiles[x.owner_id] : null, last = x.end || x.start || x.closes;
+      v.owner = o ? lite(o) : null; v.ownerSample = !!(o && o.sample);
+      v.area = x.area || ''; v.areaSlug = CQ.slug(x.area);
+      v.interested = db.oppUsers.filter(function (u) { return u[0] === x.id; }).length;
+      v.amInterested = !!m && has(db.oppUsers, x.id, m.id);
+      v.mine = !!m && x.owner_id === m.id;
+      v.closed = !!last && last < today;            /* over, or past its closing date with nothing still to come */
+      v.applyBy = x.closes && x.closes >= today ? x.closes : '';
+      v.when = x.closes && x.closes >= today ? x.closes : (x.start || x.closes || '');
+      return v;
+    }).filter(function (x) { return opts.when === 'any' || (opts.when === 'closed' ? x.closed : !x.closed); })
+      .filter(function (x) { return !opts.area || x.areaSlug === opts.area; });
+    list.sort(function (a, b) {
+      var x = a.when || '9999', y = b.when || '9999';
+      return opts.when === 'closed' ? (x < y ? 1 : x > y ? -1 : a.title.localeCompare(b.title)) : (x > y ? 1 : x < y ? -1 : a.title.localeCompare(b.title));
+    });
+    return list;
+  }
+  /* Every area in use, for grants and the like and for conferences, each spelt as it was first entered. */
+  function areaNames() {
+    var seen = {}, out = [];
+    db.opps.map(function (x) { return x.area; }).concat(db.conferences.map(function (c) { return c.field; })).forEach(function (a) {
+      var k = CQ.slug(a); if (k && !seen[k]) { seen[k] = true; out.push(a); }
+    });
+    return out.sort(function (a, b) { return a.localeCompare(b); });
+  }
+  function tidyArea(a) {
+    a = String(a || '').trim().replace(/\s+/g, ' ');
+    var k = CQ.slug(a), known = k ? areaNames().filter(function (n) { return CQ.slug(n) === k; })[0] : '';
+    return known || a;
+  }
+  function labMemberIds(id) { return db.labMembers.filter(function (x) { return x[0] === id && db.profiles[x[1]]; }).map(function (x) { return x[1]; }); }
+  function labView(g) {
+    var m = me(), i = inst(g.institution_id), v = clone(g);
+    v.institution = i ? { id: i.id, name: i.name, short: i.short || '', brand: i.brand || '' } : null;
+    v.institution_name = i ? i.name : '';
+    v.institution_short = i ? i.short || i.name : '';
+    v.memberCount = labMemberIds(g.id).length;
+    v.joined = !!m && has(db.labMembers, g.id, m.id);
+    v.mine = !!m && g.added_by === m.id;
+    return v;
+  }
+  function postView(p) {
+    var m = me();
+    return { id: p.id, kind: p.kind, body: p.body, paper: p.paper ? clone(p.paper) : null, created_at: p.created_at, author: lite(db.profiles[p.author_id]),
+      likeCount: p.likes.length, liked: !!m && p.likes.indexOf(m.id) !== -1, mine: !!m && p.author_id === m.id,
+      commentCount: db.comments.filter(function (c) { return c.post_id === p.id; }).length };
+  }
+  function byNewest(a, b) { return a.created_at < b.created_at ? 1 : -1; }
+  function byOldest(a, b) { return a.created_at > b.created_at ? 1 : -1; }
+  function slug(s) { return norm(s).replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'x'; }
+
+  var store = {
+    mode: (window.COLLOQUY_CONFIG || {}).mode === 'supabase' ? 'supabase' : 'local',
+
+    init: function () {
+      if (store.mode === 'supabase') {
+        if (!CQ.backend) return Promise.reject(new Error('js/store-supabase.js is missing.'));
+        return CQ.backend.init({ set: function (d) { db = d; }, emit: emit }).then(function (d) { db = d; backend = CQ.backend; return true; });
+      }
+      db = load(); return ok(true);
+    },
+    reset: function () { if (backend) return localOnly(); db = CQ.seed(); save(); emit('auth'); return ok(true); },
+    onChange: function (fn) { listeners.push(fn); },
+
+    /* Accounts ------------------------------------------------------------ */
+    me: function () { var m = me(); return ok(m ? full(m) : null); },
+    signInSample: function () { if (backend) return localOnly(); db.meId = 'p_sofia'; save(); emit('auth'); return ok(full(me())); },
+    signOut: function () {
+      if (backend) return backend.signOut().then(function () { emit('auth'); return true; });
+      db.meId = null; save(); emit('auth'); return ok(true);
+    },
+
+    /* Hosted accounts. Signing in proves who someone is (a code sent to their email, or orcid.org);
+       a profile is made afterwards, once. session() is whoever has signed in, with or without a profile. */
+    session: function () { return ok(backend ? backend.who() : null); },
+    sendCode: function (email) { return backend ? backend.sendCode(email) : localOnly(); },
+    verifyCode: function (email, code) {
+      if (!backend) return localOnly();
+      return backend.verifyCode(email, code).then(function () { emit('auth'); var m = me(); return m ? full(m) : null; });
+    },
+    signInWithOrcid: function () { return backend ? backend.signInWithOrcid() : localOnly(); },
+    deleteAccount: function () {
+      if (!backend) return localOnly();
+      return backend.deleteAccount().then(function () { emit('auth'); return true; });
+    },
+    /* Someone who made an account in this browser before can come back to it. */
+    signInExisting: function (d) {
+      if (backend) { var mine = me(); return ok(mine ? full(mine) : null); }   /* hosted: whoever the sign in belongs to */
+      var email = String(d.email || '').toLowerCase(), orcid = String(d.orcid || '').toUpperCase();
+      var id = Object.keys(db.profiles).filter(function (k) {
+        var p = db.profiles[k];
+        return !p.sample && ((orcid && String(p.orcid || '').toUpperCase() === orcid) || (email && String(p.email || '').toLowerCase() === email));
+      })[0];
+      if (!id) return ok(null);
+      db.meId = id; save(); emit('auth');
+      return ok(full(db.profiles[id]));
+    },
+    /* details: name, title, institution (object or null), fields, bio, orcid, scholar_url, website, openalex_id, metrics, email */
+    createAccount: function (d) {
+      if (backend && !backend.signedIn()) return Promise.reject(new Error('Sign in first.'));
+      if (backend && me()) return ok(full(me()));
+      var id = CQ.uid('p');
+      var institution_id = d.institution ? store._ensureInstitution(d.institution) : '';
+      db.profiles[id] = { id: id, name: d.name, title: d.title || '', institution_id: institution_id, fields: d.fields || [], bio: d.bio || '', orcid: d.orcid || '',
+        scholar_url: d.scholar_url || '', website: d.website || '', openalex_id: d.openalex_id || '', email: d.email || '',
+        metrics: d.metrics || { works: 0, citations: 0, h: 0 }, sample: false, joined: new Date().toISOString(), imported: d.imported || null };
+      if (backend) db.profiles[id].orcid_verified = vouched(db.profiles[id].orcid);
+      db.meId = id;
+      save(); emit('auth');
+      return ok(full(db.profiles[id]));
+    },
+    updateProfile: function (d) {
+      var m = needMe();
+      ['name', 'title', 'fields', 'bio', 'orcid', 'scholar_url', 'website', 'openalex_id', 'metrics', 'imported'].forEach(function (k) { if (d[k] !== undefined) m[k] = d[k]; });
+      if (d.institution !== undefined) m.institution_id = d.institution ? store._ensureInstitution(d.institution) : '';
+      if (backend) m.orcid_verified = vouched(m.orcid);
+      save(); emit('profile');
+      return ok(full(m));
+    },
+
+    /* People --------------------------------------------------------------- */
+    profile: function (id) { var p = db.profiles[id]; return ok(p ? full(p, true) : null); },
+    /* The photo across the top of a member's own profile: a JPEG, PNG or WebP as a data address. In this
+       version it is kept in the browser with everything else, so it has to be small enough to fit there. */
+    setCover: function (dataUrl) {
+      var m = needMe();
+      if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(dataUrl || ''))) return Promise.reject(new Error('That file could not be read as a photo.'));
+      if (dataUrl.length > 900000) return Promise.reject(new Error('That photo is too large to keep. Try a smaller one.'));
+      if (backend) {
+        /* Hosted: the photo goes to file storage and the profile keeps its address. */
+        return backend.uploadCover(dataUrl).then(function (url) {
+          var mine = needMe(), old = mine.cover;
+          mine.cover = url; save(); emit('profile');
+          return ok(true).then(function (v) { if (old) backend.removeCover(old, url); return v; });
+        });
+      }
+      var before = m.cover;
+      m.cover = dataUrl;
+      try { window.localStorage.setItem(KEY, JSON.stringify(db)); }
+      catch (e) { if (before) m.cover = before; else delete m.cover; return Promise.reject(new Error('There is no room left in this browser for that photo. Try a smaller one.')); }
+      emit('profile');
+      return ok(true);
+    },
+    removeCover: function () {
+      var m = needMe(), old = m.cover;
+      delete m.cover; save(); emit('profile');
+      return ok(true).then(function (v) { if (backend && old) backend.removeCover(old); return v; });
+    },
+    people: function (opts) {
+      opts = opts || {};
+      var out = Object.keys(db.profiles).map(function (k) { return db.profiles[k]; }).filter(function (p) {
+        if (opts.institutionId && p.institution_id !== opts.institutionId) return false;
+        if (opts.field && (p.fields || []).indexOf(opts.field) === -1) return false;
+        if (opts.q) {
+          var i = inst(p.institution_id);
+          var hay = [p.name, p.title, (p.fields || []).join(' '), i ? i.name : ''].join(' ');
+          if (!matches(hay, opts.q)) return false;
+        }
+        return true;
+      }).map(full);
+      out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+      return ok(out);
+    },
+    fields: function () {
+      var seen = {};
+      Object.keys(db.profiles).forEach(function (k) { (db.profiles[k].fields || []).forEach(function (f) { seen[f] = true; }); });
+      return ok(Object.keys(seen).sort());
+    },
+    follow: function (id) { var m = needMe(); if (id !== m.id && !has(db.follows, m.id, id)) db.follows.push([m.id, id]); save(); return ok(true); },
+    unfollow: function (id) { var m = needMe(); db.follows = db.follows.filter(function (f) { return !(f[0] === m.id && f[1] === id); }); save(); return ok(true); },
+    followers: function (id) { return ok(db.follows.filter(function (f) { return f[1] === id; }).map(function (f) { return full(db.profiles[f[0]]); })); },
+    following: function (id) { return ok(db.follows.filter(function (f) { return f[0] === id; }).map(function (f) { return full(db.profiles[f[1]]); })); },
+    suggestions: function (n) {
+      var m = me();
+      var out = Object.keys(db.profiles).map(function (k) { return db.profiles[k]; }).filter(function (p) { return !m || (p.id !== m.id && !has(db.follows, m.id, p.id)); });
+      out.sort(function (a, b) {
+        var sa = m && a.institution_id === m.institution_id ? 1 : 0, sb = m && b.institution_id === m.institution_id ? 1 : 0;
+        return sb - sa || (b.metrics.citations || 0) - (a.metrics.citations || 0);
+      });
+      return ok(out.slice(0, n || 4).map(full));
+    },
+
+    /* Publications --------------------------------------------------------- */
+    publications: function (profileId) {
+      var out = db.pubs.filter(function (p) { return p.profile_id === profileId; }).map(clone);
+      out.sort(function (a, b) { return (b.year || 0) - (a.year || 0) || (b.cited_by || 0) - (a.cited_by || 0); });
+      return ok(out);
+    },
+    /* Replace everything previously imported from the same source. */
+    importPublications: function (list, source) {
+      var m = needMe();
+      db.pubs = db.pubs.filter(function (p) { return !(p.profile_id === m.id && p.source === source); });
+      var seen = {};
+      db.pubs.forEach(function (p) { if (p.profile_id === m.id) seen[norm(p.title)] = true; });
+      var added = 0;
+      list.forEach(function (x) {
+        if (!x.title || seen[norm(x.title)]) return;
+        seen[norm(x.title)] = true; added++;
+        db.pubs.push({ id: CQ.uid('pub'), profile_id: m.id, title: x.title, authors: x.authors || '', venue: x.venue || '', year: x.year || null, cited_by: x.cited_by || 0, doi: x.doi || '', url: x.url || '', source: source });
+      });
+      save(); emit('profile');
+      return ok(added);
+    },
+    /* One paper added by hand. It goes on the member's profile, like those that are imported. */
+    addPublication: function (d) {
+      var m = needMe(), title = String(d.title || '').trim(), year = parseInt(d.year, 10);
+      if (!title) return Promise.reject(new Error('Give the paper a title.'));
+      if (db.pubs.some(function (p) { return p.profile_id === m.id && norm(p.title) === norm(title); })) return Promise.reject(new Error('That paper is already on your profile.'));
+      if (d.year && !(year >= 1500 && year <= new Date().getFullYear() + 1)) return Promise.reject(new Error('Check the year.'));
+      var p = { id: CQ.uid('pub'), profile_id: m.id, title: title, authors: String(d.authors || '').trim() || m.name, venue: String(d.venue || '').trim(), year: year || null, cited_by: 0, doi: '', url: d.url || '', source: 'manual' };
+      db.pubs.push(p); save(); emit('profile');
+      return ok(p.id);
+    },
+    removePublication: function (id) { var m = needMe(); db.pubs = db.pubs.filter(function (p) { return !(p.id === id && p.profile_id === m.id); }); save(); return ok(true); },
+
+    /* Institutions --------------------------------------------------------- */
+    _ensureInstitution: function (d) {
+      if (d.id && db.institutions[d.id]) return d.id;
+      var found = Object.keys(db.institutions).filter(function (k) { var i = db.institutions[k]; return (d.ror && i.ror === d.ror) || norm(i.name) === norm(d.name); })[0];
+      /* The registry number is filled in on a page that lacks one. Hosted, only whoever added the page may change it. */
+      if (found) { if (d.ror && !db.institutions[found].ror && (!backend || (db.meId && db.institutions[found].added_by === db.meId))) db.institutions[found].ror = d.ror; return found; }
+      var id = 'i_' + slug(d.name) + (d.ror ? '' : '_' + Math.random().toString(36).slice(2, 5));
+      if (db.institutions[id]) id = id + '_' + Math.random().toString(36).slice(2, 5);
+      db.institutions[id] = { id: id, name: d.name, city: d.city || '', country: d.country || '', type: d.type || 'Institution', website: d.website || '', ror: d.ror || '', brand: d.brand || '', brand_fg: '', groups: [], added_by: db.meId || '' };
+      return id;
+    },
+    addInstitution: function (d) { var id = store._ensureInstitution(d); save(); return ok(id); },
+    institutions: function (opts) {
+      opts = opts || {};
+      var out = Object.keys(db.institutions).map(function (k) { return db.institutions[k]; }).filter(function (i) {
+        if (opts.group && (i.groups || []).indexOf(opts.group) === -1) return false;
+        return !opts.q || matches([i.name, i.city, i.country].join(' '), opts.q);
+      }).map(function (i) {
+        var v = clone(i);
+        v.memberCount = Object.keys(db.profiles).filter(function (k) { return db.profiles[k].institution_id === i.id; }).length;
+        return v;
+      });
+      /* Alphabetical by the distinctive part of the name: Oxford under O, not under U. */
+      function key(n) { return norm(n).replace(/^the /, '').replace(/^university of /, ''); }
+      out.sort(function (a, b) { return key(a.name).localeCompare(key(b.name)); });
+      return ok(out);
+    },
+    institution: function (id) {
+      var i = db.institutions[id]; if (!i) return ok(null);
+      var m = me(), v = clone(i);
+      var members = Object.keys(db.profiles).map(function (k) { return db.profiles[k]; }).filter(function (p) { return p.institution_id === id; });
+      v.members = members.map(full).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      v.memberCount = members.length;
+      var ids = members.map(function (p) { return p.id; });
+      v.postCount = db.posts.filter(function (p) { return ids.indexOf(p.author_id) !== -1; }).length;
+      v.pubCount = db.pubs.filter(function (p) { return ids.indexOf(p.profile_id) !== -1; }).length;
+      v.isMine = !!m && m.institution_id === id;
+      v.labs = Object.keys(db.labs).map(function (k) { return db.labs[k]; }).filter(function (g) { return g.institution_id === id; }).map(labView).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      return ok(v);
+    },
+    setMyInstitution: function (id) { var m = needMe(); m.institution_id = id || ''; save(); emit('profile'); return ok(true); },
+
+    /* Groups and labs ------------------------------------------------------ */
+    labs: function (opts) {
+      opts = opts || {};
+      var out = Object.keys(db.labs).map(function (k) { return db.labs[k]; }).filter(function (g) {
+        if (opts.institutionId && g.institution_id !== opts.institutionId) return false;
+        if (!opts.q) return true;
+        var i = inst(g.institution_id);
+        return matches([g.name, g.kind, g.focus, i ? i.name + ' ' + (i.short || '') : ''].join(' '), opts.q);
+      }).map(labView);
+      out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+      return ok(out);
+    },
+    lab: function (id) {
+      var g = db.labs[id]; if (!g) return ok(null);
+      var v = labView(g), ids = labMemberIds(id);
+      v.members = ids.map(function (k) { return full(db.profiles[k]); }).sort(function (a, b) { return (b.id === g.lead_id) - (a.id === g.lead_id) || a.name.localeCompare(b.name); });
+      v.postCount = db.posts.filter(function (p) { return ids.indexOf(p.author_id) !== -1; }).length;
+      v.pubCount = db.pubs.filter(function (p) { return ids.indexOf(p.profile_id) !== -1; }).length;
+      v.lead = g.lead_id && db.profiles[g.lead_id] ? lite(db.profiles[g.lead_id]) : null;
+      v.addedBy = g.added_by && db.profiles[g.added_by] ? lite(db.profiles[g.added_by]) : null;
+      return ok(v);
+    },
+    /* details: name, kind ('Group' or 'Lab'), institution_id, focus, about, website, brand. Whoever adds the page is its first member. */
+    addLab: function (d) {
+      var m = needMe(), name = String(d.name || '').trim(), host = d.institution_id && db.institutions[d.institution_id] ? d.institution_id : '';
+      if (!name) return Promise.reject(new Error('Give the group or lab a name.'));
+      var same = Object.keys(db.labs).filter(function (k) { return norm(db.labs[k].name) === norm(name) && db.labs[k].institution_id === host; })[0];
+      if (same) return Promise.reject(new Error('That group or lab already has a page.'));
+      var id = 'g_' + slug(name) + '_' + Math.random().toString(36).slice(2, 5);
+      db.labs[id] = { id: id, kind: d.kind === 'Lab' ? 'Lab' : 'Group', name: name, institution_id: host, brand: d.brand || '', brand_fg: '', focus: String(d.focus || '').trim(),
+        about: String(d.about || '').trim(), website: d.website || '', lead_id: '', sample: false, added_by: m.id, created_at: new Date().toISOString() };
+      db.labMembers.push([id, m.id]);
+      save(); emit('profile');
+      return ok(id);
+    },
+    joinLab: function (id) { var m = needMe(); if (db.labs[id] && !has(db.labMembers, id, m.id)) db.labMembers.push([id, m.id]); save(); emit('profile'); return ok(true); },
+    leaveLab: function (id) { var m = needMe(); db.labMembers = db.labMembers.filter(function (x) { return !(x[0] === id && x[1] === m.id); }); save(); emit('profile'); return ok(true); },
+    /* Only the person who added a page can take it down. */
+    removeLab: function (id) {
+      var m = needMe(), g = db.labs[id];
+      if (!g || g.added_by !== m.id) return Promise.reject(new Error('Only the person who added this page can remove it.'));
+      delete db.labs[id];
+      db.labMembers = db.labMembers.filter(function (x) { return x[0] !== id; });
+      save(); emit('profile');
+      return ok(true);
+    },
+
+    /* Posts ---------------------------------------------------------------- */
+    feed: function (opts) {
+      opts = opts || {};
+      var m = me(), list = db.posts.slice();
+      if (opts.authorId) list = list.filter(function (p) { return p.author_id === opts.authorId; });
+      else if (opts.institutionId) list = list.filter(function (p) { var a = db.profiles[p.author_id]; return a && a.institution_id === opts.institutionId; });
+      else if (opts.labId) { var inLab = labMemberIds(opts.labId); list = list.filter(function (p) { return inLab.indexOf(p.author_id) !== -1; }); }
+      else if (opts.scope === 'following' && m) list = list.filter(function (p) { return p.author_id === m.id || has(db.follows, m.id, p.author_id); });
+      else if (opts.scope === 'institution' && m) list = list.filter(function (p) { var a = db.profiles[p.author_id]; return a && m.institution_id && a.institution_id === m.institution_id; });
+      if (opts.kind) list = list.filter(function (p) { return p.kind === opts.kind; });
+      return ok(list.sort(byNewest).map(postView));
+    },
+    post: function (id) { var p = db.posts.filter(function (x) { return x.id === id; })[0]; return ok(p ? postView(p) : null); },
+    createPost: function (d) {
+      var m = needMe();
+      var p = { id: CQ.uid('po'), author_id: m.id, kind: d.kind || 'update', body: String(d.body || '').trim(), paper: d.paper && d.paper.title ? d.paper : null, created_at: new Date().toISOString(), likes: [] };
+      if (!p.body) return Promise.reject(new Error('Write something first.'));
+      db.posts.push(p); save();
+      return ok(postView(p));
+    },
+    deletePost: function (id) {
+      var m = needMe();
+      db.posts = db.posts.filter(function (p) { return !(p.id === id && p.author_id === m.id); });
+      db.comments = db.comments.filter(function (c) { return c.post_id !== id; });
+      save(); return ok(true);
+    },
+    toggleLike: function (id) {
+      var m = needMe(), p = db.posts.filter(function (x) { return x.id === id; })[0];
+      if (!p) return ok(null);
+      var at = p.likes.indexOf(m.id);
+      if (at === -1) p.likes.push(m.id); else p.likes.splice(at, 1);
+      save(); return ok(postView(p));
+    },
+    comments: function (postId) {
+      return ok(db.comments.filter(function (c) { return c.post_id === postId; }).sort(byOldest).map(function (c) {
+        return { id: c.id, body: c.body, created_at: c.created_at, author: lite(db.profiles[c.author_id]) };
+      }));
+    },
+    addComment: function (postId, body) {
+      var m = needMe(); body = String(body || '').trim();
+      if (!body) return Promise.reject(new Error('Write a comment first.'));
+      db.comments.push({ id: CQ.uid('co'), post_id: postId, author_id: m.id, body: body, created_at: new Date().toISOString() });
+      save(); return ok(true);
+    },
+
+    /* Communities ---------------------------------------------------------- */
+    communities: function () {
+      var m = me();
+      var out = Object.keys(db.communities).map(function (k) {
+        var c = db.communities[k], v = clone(c);
+        v.memberCount = db.memberships.filter(function (x) { return x[0] === c.id; }).length;
+        v.joined = !!m && has(db.memberships, c.id, m.id);
+        var chans = c.channels.map(function (ch) { return ch.id; });
+        var last = db.cmessages.filter(function (x) { return chans.indexOf(x.channel_id) !== -1; }).sort(byNewest)[0];
+        v.lastAt = last ? last.created_at : '';
+        return v;
+      });
+      out.sort(function (a, b) { return b.memberCount - a.memberCount || a.name.localeCompare(b.name); });
+      return ok(out);
+    },
+    community: function (id) {
+      var c = db.communities[id]; if (!c) return ok(null);
+      var m = me(), v = clone(c);
+      v.members = db.memberships.filter(function (x) { return x[0] === id; }).map(function (x) { return lite(db.profiles[x[1]]); });
+      v.memberCount = v.members.length;
+      v.joined = !!m && has(db.memberships, id, m.id);
+      return ok(v);
+    },
+    createCommunity: function (d) {
+      var m = needMe(), name = String(d.name || '').trim();
+      if (!name) return Promise.reject(new Error('Give the community a name.'));
+      var id = 'c_' + slug(name) + '_' + Math.random().toString(36).slice(2, 5);
+      var cid = id.replace('c_', 'ch_');
+      db.communities[id] = { id: id, name: name, theme: d.theme || 'General', description: d.description || '', created_by: m.id,
+        channels: [{ id: cid + '_general', name: 'general', topic: 'Open discussion' }, { id: cid + '_papers', name: 'papers', topic: 'New work worth reading' }] };
+      db.memberships.push([id, m.id]);
+      save(); return ok(id);
+    },
+    addChannel: function (communityId, name, topic) {
+      var m = needMe(), c = db.communities[communityId];
+      name = slug(name);
+      if (!c || !has(db.memberships, communityId, m.id)) return Promise.reject(new Error('Join the community to add a channel.'));
+      if (c.channels.some(function (ch) { return ch.name === name; })) return Promise.reject(new Error('That channel already exists.'));
+      var ch = { id: communityId.replace('c_', 'ch_') + '_' + name + '_' + Math.random().toString(36).slice(2, 5), name: name, topic: topic || '' };
+      c.channels.push(ch); save(); return ok(ch.id);
+    },
+    joinCommunity: function (id) { var m = needMe(); if (!has(db.memberships, id, m.id)) db.memberships.push([id, m.id]); save(); return ok(true); },
+    leaveCommunity: function (id) { var m = needMe(); db.memberships = db.memberships.filter(function (x) { return !(x[0] === id && x[1] === m.id); }); save(); return ok(true); },
+    channelMessages: function (channelId) {
+      var m = me();
+      return ok(db.cmessages.filter(function (x) { return x.channel_id === channelId; }).sort(byOldest).map(function (x) {
+        return { id: x.id, body: x.body, created_at: x.created_at, author: lite(db.profiles[x.author_id]), mine: !!m && x.author_id === m.id };
+      }));
+    },
+    sendChannelMessage: function (channelId, body) {
+      var m = needMe(); body = String(body || '').trim();
+      if (!body) return ok(null);
+      var msg = { id: CQ.uid('cm'), channel_id: channelId, author_id: m.id, body: body, created_at: new Date().toISOString() };
+      db.cmessages.push(msg); save(); emit('channel', channelId);
+      return ok(msg.id);
+    },
+
+    /* Direct messages ------------------------------------------------------ */
+    conversations: function () {
+      var m = needMe();
+      var out = db.conversations.filter(function (c) { return c.a === m.id || c.b === m.id; }).map(function (c) {
+        var msgs = db.dms.filter(function (x) { return x.conversation_id === c.id; }).sort(byOldest);
+        var last = msgs[msgs.length - 1] || null;
+        return { id: c.id, other: lite(db.profiles[c.a === m.id ? c.b : c.a]), last: last ? { body: last.body, created_at: last.created_at, mine: last.sender_id === m.id } : null,
+          unread: msgs.filter(function (x) { return x.sender_id !== m.id && !x.read_at; }).length };
+      });
+      out.sort(function (x, y) { return (y.last ? y.last.created_at : '') > (x.last ? x.last.created_at : '') ? 1 : -1; });
+      return ok(out);
+    },
+    openConversation: function (profileId) {
+      var m = needMe();
+      if (profileId === m.id || !db.profiles[profileId]) return Promise.reject(new Error('Choose someone else to message.'));
+      var c = db.conversations.filter(function (x) { return (x.a === m.id && x.b === profileId) || (x.b === m.id && x.a === profileId); })[0];
+      if (!c) { c = { id: CQ.uid('cv'), a: m.id, b: profileId }; db.conversations.push(c); save(); }
+      return ok(c.id);
+    },
+    conversation: function (id) {
+      var m = needMe(), c = db.conversations.filter(function (x) { return x.id === id && (x.a === m.id || x.b === m.id); })[0];
+      if (!c) return ok(null);
+      return ok({ id: c.id, other: full(db.profiles[c.a === m.id ? c.b : c.a]),
+        messages: db.dms.filter(function (x) { return x.conversation_id === id; }).sort(byOldest).map(function (x) {
+          return { id: x.id, body: x.body, created_at: x.created_at, mine: x.sender_id === m.id, read: !!x.read_at };
+        }) });
+    },
+    sendDM: function (conversationId, body) {
+      var m = needMe(); body = String(body || '').trim();
+      if (!body) return ok(null);
+      db.dms.push({ id: CQ.uid('dm'), conversation_id: conversationId, sender_id: m.id, body: body, created_at: new Date().toISOString(), read_at: null });
+      save(); emit('dm', conversationId);
+      return ok(true);
+    },
+    markRead: function (conversationId) {
+      var m = needMe(), changed = false, t = new Date().toISOString();
+      db.dms.forEach(function (x) { if (x.conversation_id === conversationId && x.sender_id !== m.id && !x.read_at) { x.read_at = t; changed = true; } });
+      if (changed) { save(); emit('unread'); }
+      return ok(changed);
+    },
+    unreadCount: function () {
+      var m = me(); if (!m) return ok(0);
+      var mine = db.conversations.filter(function (c) { return c.a === m.id || c.b === m.id; }).map(function (c) { return c.id; });
+      return ok(db.dms.filter(function (x) { return mine.indexOf(x.conversation_id) !== -1 && x.sender_id !== m.id && !x.read_at; }).length);
+    },
+
+    /* Publications across the whole network -------------------------------- */
+    allPublications: function (opts) {
+      opts = opts || {};
+      var inLab = opts.labId ? labMemberIds(opts.labId) : null;
+      var list = db.pubs.filter(function (x) {
+        var owner = db.profiles[x.profile_id];
+        if (!owner) return false;
+        if (opts.institutionId && owner.institution_id !== opts.institutionId) return false;
+        if (inLab && inLab.indexOf(owner.id) === -1) return false;
+        return !opts.q || matches([x.title, x.authors, x.venue, owner.name].join(' '), opts.q);
+      }).map(function (x) { var v = clone(x), o = db.profiles[x.profile_id]; v.owner = lite(o); v.ownerSample = !!o.sample; return v; });
+      list.sort(opts.sort === 'cited' ?
+        function (a, b) { return (b.cited_by || 0) - (a.cited_by || 0) || (b.year || 0) - (a.year || 0); } :
+        function (a, b) { return (b.year || 0) - (a.year || 0) || (b.cited_by || 0) - (a.cited_by || 0); });
+      return ok(list);
+    },
+
+    /* Conferences ---------------------------------------------------------- */
+    conferences: function (opts) {
+      opts = opts || {};
+      var m = me(), today = new Date().toISOString().slice(0, 10);
+      var list = db.conferences.map(function (c) {
+        var v = clone(c), last = c.end || c.start;
+        v.going = db.attending.filter(function (a) { return a[0] === c.id; }).length;
+        v.amGoing = !!m && has(db.attending, c.id, m.id);
+        v.past = !!last && last < today;
+        v.mine = !!m && c.added_by === m.id;
+        return v;
+      }).filter(function (c) { return opts.when === 'past' ? c.past : !c.past; });
+      list.sort(function (a, b) {
+        var x = a.start || '9999', y = b.start || '9999';
+        return opts.when === 'past' ? (x < y ? 1 : -1) : (x > y ? 1 : x < y ? -1 : a.name.localeCompare(b.name));
+      });
+      return ok(list);
+    },
+    toggleGoing: function (id) {
+      var m = needMe();
+      if (has(db.attending, id, m.id)) db.attending = db.attending.filter(function (a) { return !(a[0] === id && a[1] === m.id); });
+      else db.attending.push([id, m.id]);
+      save(); return ok(true);
+    },
+    addConference: function (d) {
+      var m = needMe(), name = String(d.name || '').trim();
+      if (!name) return Promise.reject(new Error('Give the conference a name.'));
+      if (d.start && d.end && d.end < d.start) return Promise.reject(new Error('The end date is before the start date.'));
+      var c = { id: CQ.uid('cf'), name: name, full: String(d.full || '').trim(), field: tidyArea(d.field), start: d.start || '', end: d.end || d.start || '',
+        place: String(d.place || '').trim(), url: d.url || '', added_by: m.id };
+      db.conferences.push(c); db.attending.push([c.id, m.id]); save();
+      return ok(c.id);
+    },
+    removeConference: function (id) {
+      var m = needMe();
+      db.conferences = db.conferences.filter(function (c) { return !(c.id === id && c.added_by === m.id); });
+      db.attending = db.attending.filter(function (a) { return a[0] !== id || db.conferences.some(function (c) { return c.id === id; }); });
+      save(); return ok(true);
+    },
+
+    /* Opportunities other than conferences: grants, hackathons, fellowships and positions ---- */
+    opportunities: function (opts) { return ok(oppList(opts || {})); },
+    /* The areas among them and how many there are in each, for the bar that selects one. */
+    opportunityAreas: function (opts) {
+      opts = opts || {};
+      var by = {}, out = [];
+      oppList({ kind: opts.kind, when: opts.when }).forEach(function (x) {
+        if (!x.areaSlug) return;
+        if (!by[x.areaSlug]) out.push(by[x.areaSlug] = { name: x.area, slug: x.areaSlug, count: 0 });
+        by[x.areaSlug].count++;
+      });
+      out.sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+      return ok(out);
+    },
+    areaNames: function () { return ok(areaNames()); },
+    /* How many there are of each kind at the moment: what is open or still to come, and every publication. */
+    opportunityCounts: function () {
+      var today = new Date().toISOString().slice(0, 10), c = { conferences: 0, publications: 0 };
+      db.conferences.forEach(function (x) { var last = x.end || x.start; if (!(last && last < today)) c.conferences++; });
+      db.pubs.forEach(function (x) { if (db.profiles[x.profile_id]) c.publications++; });
+      oppList({}).forEach(function (x) { c[x.kind] = (c[x.kind] || 0) + 1; });
+      return ok(c);
+    },
+    addOpportunity: function (d) {
+      var m = needMe(), title = String(d.title || '').trim();
+      if (!title) return Promise.reject(new Error('Give it a title.'));
+      if (d.start && d.end && d.end < d.start) return Promise.reject(new Error('The last day is before the first day.'));
+      var x = { id: CQ.uid('o'), kind: /^[a-z]{2,24}$/.test(d.kind) ? d.kind : 'grant', owner_id: m.id, title: title, funder: String(d.funder || '').trim(), about: String(d.about || '').trim(),
+        detail: String(d.detail || '').trim(), area: tidyArea(d.area), place: String(d.place || '').trim(), closes: d.closes || '', start: d.start || '', end: d.end || d.start || '', url: d.url || '', created_at: new Date().toISOString() };
+      db.opps.push(x); save();
+      return ok(x.id);
+    },
+    removeOpportunity: function (id) {
+      var m = needMe();
+      db.opps = db.opps.filter(function (x) { return !(x.id === id && x.owner_id === m.id); });
+      db.oppUsers = db.oppUsers.filter(function (u) { return db.opps.some(function (x) { return x.id === u[0]; }); });
+      save(); return ok(true);
+    },
+    toggleInterested: function (id) {
+      var m = needMe();
+      if (has(db.oppUsers, id, m.id)) db.oppUsers = db.oppUsers.filter(function (u) { return !(u[0] === id && u[1] === m.id); });
+      else db.oppUsers.push([id, m.id]);
+      save(); return ok(true);
+    },
+
+    /* Data: datasets, benchmarks and corpora shared by members -------------- */
+    datasets: function (opts) {
+      opts = opts || {};
+      var m = me();
+      var list = db.datasets.filter(function (x) {
+        var owner = db.profiles[x.owner_id];
+        if (!owner) return false;
+        if (opts.ownerId && x.owner_id !== opts.ownerId) return false;
+        return !opts.q || matches([x.title, x.about, x.kind, x.format, x.licence, owner.name].join(' '), opts.q);
+      }).map(function (x) {
+        var v = clone(x), o = db.profiles[x.owner_id];
+        v.owner = lite(o); v.ownerSample = !!o.sample;
+        v.users = db.datasetUsers.filter(function (u) { return u[0] === x.id; }).length;
+        v.iUse = !!m && has(db.datasetUsers, x.id, m.id);
+        v.mine = !!m && x.owner_id === m.id;
+        return v;
+      });
+      list.sort(opts.sort === 'used' ?
+        function (a, b) { return b.users - a.users || (a.created_at < b.created_at ? 1 : -1); } :
+        function (a, b) { return a.created_at < b.created_at ? 1 : -1; });
+      return ok(list);
+    },
+    addDataset: function (d) {
+      var m = needMe(), title = String(d.title || '').trim();
+      if (!title) return Promise.reject(new Error('Give the dataset a title.'));
+      var x = { id: CQ.uid('d'), owner_id: m.id, kind: d.kind || 'Dataset', title: title, about: String(d.about || '').trim(), format: String(d.format || '').trim(), size: String(d.size || '').trim(),
+        licence: d.licence || '', year: Number(d.year) || new Date().getFullYear(), url: d.url || '', created_at: new Date().toISOString() };
+      db.datasets.push(x); save();
+      return ok(x.id);
+    },
+    removeDataset: function (id) {
+      var m = needMe();
+      db.datasets = db.datasets.filter(function (x) { return !(x.id === id && x.owner_id === m.id); });
+      db.datasetUsers = db.datasetUsers.filter(function (u) { return db.datasets.some(function (x) { return x.id === u[0]; }); });
+      save(); return ok(true);
+    },
+    toggleUseDataset: function (id) {
+      var m = needMe();
+      if (has(db.datasetUsers, id, m.id)) db.datasetUsers = db.datasetUsers.filter(function (u) { return !(u[0] === id && u[1] === m.id); });
+      else db.datasetUsers.push([id, m.id]);
+      save(); return ok(true);
+    },
+
+    /* Analytics. Every figure is counted from what is on The Grove; nothing is estimated. */
+    analytics: function (scope) {
+      var m = me();
+      function span(list, value) {   /* one entry per year, without gaps, at most the last fifteen */
+        var by = {}, years = [];
+        list.forEach(function (x) { var y = Number(x.year); if (!y) return; by[y] = (by[y] || 0) + value(x); if (years.indexOf(y) === -1) years.push(y); });
+        if (!years.length) return { rows: [], earlier: 0 };
+        var last = Math.max.apply(null, years), first = Math.max(Math.min.apply(null, years), last - 14), rows = [], earlier = 0;
+        for (var y = first; y <= last; y++) rows.push({ label: String(y), value: by[y] || 0 });
+        years.forEach(function (y) { if (y < first) earlier += by[y]; });
+        return { rows: rows, earlier: earlier };
+      }
+      function tally(keys) { var c = {}; keys.forEach(function (k) { c[k] = (c[k] || 0) + 1; }); return Object.keys(c).map(function (k) { return { label: k, value: c[k] }; }).sort(function (a, b) { return b.value - a.value || a.label.localeCompare(b.label); }); }
+      var profiles = Object.keys(db.profiles).map(function (k) { return db.profiles[k]; });
+
+      if (scope !== 'network') {
+        if (!m) return ok(null);
+        var pubs = db.pubs.filter(function (x) { return x.profile_id === m.id; });
+        var posts = db.posts.filter(function (x) { return x.author_id === m.id; });
+        var followers = db.follows.filter(function (f) { return f[1] === m.id; }).map(function (f) { return db.profiles[f[0]]; }).filter(Boolean);
+        var mine = db.datasets.filter(function (x) { return x.owner_id === m.id; });
+        var responses = posts.map(function (p) {
+          var comments = db.comments.filter(function (c) { return c.post_id === p.id; }).length;
+          return { id: p.id, label: p.body.length > 86 ? p.body.slice(0, 84).replace(/\s+\S*$/, '') + '…' : p.body, likes: p.likes.length, comments: comments, value: p.likes.length + comments, created_at: p.created_at };
+        }).sort(function (a, b) { return b.value - a.value || (a.created_at < b.created_at ? 1 : -1); });
+        return ok({
+          scope: 'me', sample: !!m.sample, name: m.name,
+          record: { papers: pubs.length, citations: (m.metrics && m.metrics.citations) || 0, h: (m.metrics && m.metrics.h) || 0, datasets: mine.length },
+          reach: { followers: followers.length, following: db.follows.filter(function (f) { return f[0] === m.id; }).length, posts: posts.length,
+            likes: responses.reduce(function (n, r) { return n + r.likes; }, 0), comments: responses.reduce(function (n, r) { return n + r.comments; }, 0),
+            dataUsers: db.datasetUsers.filter(function (u) { return mine.some(function (x) { return x.id === u[0]; }); }).length },
+          papersByYear: span(pubs, function () { return 1; }),
+          citationsByYear: span(pubs, function (x) { return x.cited_by || 0; }),
+          topPapers: pubs.filter(function (x) { return x.cited_by > 0; }).sort(function (a, b) { return b.cited_by - a.cited_by; }).slice(0, 5).map(function (x) { return { label: x.title, sub: [x.venue, x.year].filter(Boolean).join(', '), value: x.cited_by, url: x.url }; }),
+          posts: responses.slice(0, 5),
+          followersByInstitution: tally(followers.map(function (p) { var i = inst(p.institution_id); return i ? i.name : 'No institution listed'; })).slice(0, 8),
+          followerAreas: tally([].concat.apply([], followers.map(function (p) { return p.fields || []; }))).slice(0, 6)
+        });
+      }
+      var insts = Object.keys(db.institutions).map(function (k) {
+        var i = db.institutions[k], ids = profiles.filter(function (p) { return p.institution_id === i.id; }).map(function (p) { return p.id; });
+        var theirs = db.pubs.filter(function (x) { return ids.indexOf(x.profile_id) !== -1; });
+        return { id: i.id, label: i.name, brand: i.brand || '', brand_fg: i.brand_fg || '', members: ids.length, value: theirs.length, citations: theirs.reduce(function (n, x) { return n + (x.cited_by || 0); }, 0) };
+      }).sort(function (a, b) { return b.value - a.value || b.members - a.members || a.label.localeCompare(b.label); });
+      var comms = Object.keys(db.communities).map(function (k) {
+        var c = db.communities[k], chans = c.channels.map(function (ch) { return ch.id; });
+        return { id: c.id, label: c.name, members: db.memberships.filter(function (x) { return x[0] === c.id; }).length, value: db.cmessages.filter(function (x) { return chans.indexOf(x.channel_id) !== -1; }).length };
+      }).sort(function (a, b) { return b.value - a.value || b.members - a.members; }).slice(0, 6);
+      return ok({
+        scope: 'network',
+        totals: { members: profiles.length, samples: profiles.filter(function (p) { return p.sample; }).length, institutions: Object.keys(db.institutions).length, labs: Object.keys(db.labs).length,
+          communities: Object.keys(db.communities).length, papers: db.pubs.filter(function (x) { return db.profiles[x.profile_id]; }).length, datasets: db.datasets.length, posts: db.posts.length },
+        papersByYear: span(db.pubs.filter(function (x) { return db.profiles[x.profile_id]; }), function () { return 1; }),
+        institutions: insts,
+        areas: tally([].concat.apply([], profiles.map(function (p) { return p.fields || []; }))).slice(0, 8),
+        communities: comms
+      });
+    },
+
+    /* Search and the rest -------------------------------------------------- */
+    search: function (q) {
+      q = String(q || '').trim();
+      if (!q) return ok({ people: [], institutions: [], labs: [], communities: [], posts: [] });
+      return Promise.all([store.people({ q: q }), store.institutions({ q: q }), store.communities(), store.labs({ q: q })]).then(function (r) {
+        return {
+          people: r[0], institutions: r[1], labs: r[3],
+          communities: r[2].filter(function (c) { return matches([c.name, c.theme, c.description].join(' '), q); }),
+          posts: db.posts.filter(function (p) { return matches(p.body + ' ' + (p.paper ? p.paper.title : ''), q); }).sort(byNewest).map(postView)
+        };
+      });
+    },
+    nearbyNotify: function (value) {
+      if (value !== undefined) { db.nearbyNotify = !!value; save(); }
+      return ok(!!db.nearbyNotify);
+    }
+  };
+
+  CQ.store = store;
+})();

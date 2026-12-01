@@ -1,1 +1,110 @@
-# the-grove
+# The Grove
+
+A community for academics. The site is a set of static files, so it can be published on GitHub Pages as it is. It runs in one of two ways, chosen by `mode` in `js/config.js`:
+
+- `supabase`, the hosted site: real accounts, kept in a Supabase project. The file is set this way now, and names the project (which is still called `colloquy` on Supabase). `SETUP.md` says what is done and what is left to do.
+- `local`, the preview: sample profiles, and everything a visitor adds is kept in their own browser.
+
+## What is in it
+
+- Front page, with every tab open to visitors. Nothing needs an account to be read; signing in with ORCID or email is asked for only when someone posts, follows, messages, joins or adds something
+- Profile set up, with publications imported by ORCID iD or name (through OpenAlex) or from a Google Scholar export file
+- Feed with posts, likes and comments
+- People search, profiles and following
+- Institutions: pages in each university's own colour, for ETH Zurich, Oxford, Cambridge, Imperial, LSE, UCL, Queen Mary and King's, with a button to add any other university from the Research Organization Registry or by hand
+- Groups and Labs: the same section directly under the universities, with a page for each research group or lab and a button to add one
+- Communities by theme, each with channels
+- Opportunities: one tab with a section each for conferences, publications, grants, hackathons, fellowships and positions. Conferences show who is going and the others who is interested. Post an opportunity opens one form for every kind, and choosing Opportunity in the feed leads to the same form
+- A bar in Grants, Hackathons, Fellowships and Positions that selects an area, such as Writing. Grants opens with nine grants and fellowships for writers
+- Data: datasets, benchmarks and corpora that members share, with format, licence, link and who uses them
+- Analytics: figures for a member's own work and for the network, counted from what is on The Grove
+- Direct messages, one to one
+- Nearby, shown as coming soon
+
+## The preview (local mode)
+
+Set `mode: 'local'` in `js/config.js` for the preview. In this mode accounts, posts and messages are saved in the visitor's own browser and go nowhere else. The only requests the site makes are profile lookups to OpenAlex and institution lookups to the Research Organization Registry. Signing in through orcid.org is not connected yet: the visitor types their ORCID iD and their public record is looked up. No email is sent and there are no passwords.
+
+The invented researchers, their groups and labs, their data and the opportunities they share are labelled Sample, and none of those carries a link. The conferences are real, with dates and places taken from their own websites. So are the nine grants for writers: the amount, the terms and the closing date of each were checked against the funder's own page on 30 November 2026, and each line on the page says so. Settings has a Start again button that clears everything a visitor added.
+
+## Publishing on GitHub Pages
+
+The Grove is published from the repository `dgodorozha/the-grove`, at `https://dgodorozha.github.io/the-grove/`. A change pushed to the branch `main` is on the site a few minutes later. To publish a copy somewhere else:
+
+1. Create an empty repository on GitHub, for example `the-grove`.
+2. In Terminal, from inside this folder:
+
+   ```
+   git init -b main
+   git add -A
+   git commit -m "The Grove, first version"
+   git remote add origin https://github.com/YOUR-ACCOUNT/the-grove.git
+   git push -u origin main
+   ```
+
+3. On GitHub open Settings, then Pages. Under Build and deployment choose Deploy from a branch, then `main` and `/ (root)`, and save.
+
+The site appears at `https://YOUR-ACCOUNT.github.io/the-grove/` a few minutes later. To look at it before publishing, open `index.html` in a browser.
+
+## Files
+
+| Path | What it holds |
+| --- | --- |
+| `index.html` | The single page that loads everything |
+| `css/style.css` | All styling. The colours and typefaces are the variables at the top |
+| `js/config.js` | Settings |
+| `js/store.js` | The data layer. Every page reads and writes through it |
+| `js/store-supabase.js` | The hosted half of the data layer: signing in, and keeping the pages and the database in step. Used only in `supabase` mode |
+| `js/vendor/` | The Supabase client library (MIT licence, text alongside), loaded only in `supabase` mode |
+| `supabase/schema.sql` | The tables and the rules about who may read and change what |
+| `supabase/seed.sql` | What the hosted site lists itself, written from `js/seed.js` |
+| `supabase/functions/photos/index.ts` | The function on the project that keeps members' photos at Cloudinary. It is deployed to the project and is not loaded by the site |
+| `SETUP.md` | What is set up for real accounts, and what is left to do |
+| `js/seed.js` | The universities and their colours, the conferences, and the sample researchers with their groups and labs, data, opportunities, posts, communities and messages |
+| `js/importers.js` | OpenAlex and registry lookups, and the Google Scholar file readers |
+| `js/util.js` | Shared pieces: dates, icons, dialogs, and the quill mark |
+| `js/views-public.js` | Front page, signing in, profile set up |
+| `js/views-main.js` | Feed, people, profiles, institutions, search, settings |
+| `js/views-groups.js` | Groups and Labs |
+| `js/views-talk.js` | Communities, messages, Nearby |
+| `js/views-library.js` | Opportunities and its sections, and Data |
+| `js/views-analytics.js` | Analytics and its charts |
+| `js/app.js` | Routing, the frame around every page, and what needs an account |
+| `img/favicon.svg` | The quill on a green tile |
+| `js/grove.js` | The picture on the front page: a grove made of thread in three dimensions, which a visitor can turn. It builds the model in the browser and loads no other file |
+| `fonts/` | Fraunces for headings and DM Sans for text, both under the SIL Open Font License (the licence texts are alongside) |
+
+## The name
+
+The site is called The Grove. The name is written out wherever a visitor reads it: beside the mark at the top of every page (`CQ.brand` in `js/util.js`), in the panel on the front page, in the title of the browser tab (`js/app.js` and `index.html`) and in the sentences of the pages. To change it, search the `js` folder and `index.html` for `The Grove`.
+
+It was called Colloquy before. That name remains only where no visitor sees it, as a name the machinery goes by: the keys under which a browser keeps the preview's data and a member's sign in (`colloquy.local.v2` and `colloquy.auth`, which cannot change without signing every member out and losing what a visitor has saved), the folder at Cloudinary (`colloquy/covers/`), the names of the storage rules in `supabase/schema.sql`, the function in `supabase/functions/photos/`, which is deployed as it stands, and the Supabase project itself. The letters `CQ` and `COLLOQUY_CONFIG` in the scripts are of the same kind.
+
+## Changing the look
+
+The colours and typefaces are set once, at the top of `css/style.css`.
+
+- `--green` is the anchor green, used for links and small marks. `--leaf` and `--emerald` are the greens either side of it, and `--grad` and `--grad-panel` are the gradients built from the three. `--forest` is the shadow side.
+- Small white text only sits on tones at least as dark as `--green`, so if you lighten the gradient, check that text on the panels still reads.
+- `--display` is the typeface for headings and the name, `--sans` the typeface for everything else.
+- Each university and each group or lab carries its own colour in `js/seed.js`.
+- The picture on the front page is drawn by `js/grove.js`, and the gradient behind it is `--grad-grove` in the style sheet. Everything in it is thread: a reader is a few bundles of thread that follow the pose, the tree is one bundle that parts into boughs and then into twigs, a leaf is a loop, and a book is a few loops. Only the ground under the tree is filled in, as a patch of deeper colour. The colours are the list called `STUFF` near the top of the file. Each line of it gives one dye its colour in the light, its colour in shade and the weight of its thread. The five people, the trees, the books and where each sits are set in `build()`: a person is a list of joints (hips, chest, shoulders, head, elbows, wrists, knees, ankles), and a tree is its number of threads, the height of its fork and its boughs. The width of a thread is `weightOfThread`, the clear space it keeps on either side is `EDGE`, and `REST` and `TILT` are the angle the picture opens at. A visitor turns it by dragging, or with the left and right arrow keys, and a double click or the Home key brings back the view it opened with. A young tree that would come round between the visitor and the people thins out and goes before it does (`standing`). A few leaves are always falling, whether the picture is being turned or left alone: `LOOSE` is how many, and `looseLeaf` how each one comes down, lies on the grass and goes. They hang still for a visitor whose device asks for less motion, and nothing is drawn while the picture is scrolled out of sight. A browser that cannot draw in three dimensions shows the same picture still.
+
+## Opportunities that The Grove lists itself
+
+The grants for writers are not posted by a member. They are the lines that begin `listed(` in `js/seed.js`, each with its title, funder, terms, amount, place, closing date and the address of the funder's page. To add one or correct one, edit those lines, and move the date called `CHECKED` just above them to the day you checked the funder's page. Visitors who already have a saved copy receive the corrected lines the next time they open the site. A grant moves to Closed by itself the day after its closing date.
+
+An area is whatever is written in the area of an opportunity. The bar lists every area in use, so a new area appears in it as soon as something is filed under it.
+
+## Adding a kind of opportunity
+
+The sections of the Opportunities tab are the list called `SECTIONS` at the top of `js/views-library.js`. A new kind, such as prizes or summer schools, is one more line there: its name, its address, the line shown under the heading, and what the form calls whoever offers it. Add `event: true` if it happens on given days, and the form will ask for them.
+
+## Real accounts
+
+`SETUP.md` says what is done and what is left to do. In short: the pages never touch storage directly. They call `CQ.store`, and every call returns a promise. In `supabase` mode the same code runs against a copy of the database held in the page: `js/store-supabase.js` fills it when the site opens, sends each change to the database, and reports back if the database refuses one. Who may change what is decided in the database, by the rules in `supabase/schema.sql`.
+
+- Signing in is by a code sent to the member's email address, and through orcid.org once that is set up. There are no passwords.
+- Email addresses are kept by Supabase Auth and are in none of the tables the site reads.
+- The photo across the top of a profile goes to the project's file storage, in a folder that only its owner can write to. Once a Cloudinary key is on the project (`SETUP.md`, More room for photos), photos go to Cloudinary instead, through a function that checks who is asking, and each member has one photo there. Removing an account removes the photo first, then the profile and everything attached to it.
+- The hosted site has no invented people. It starts with the universities, the conferences and the listed grants.
