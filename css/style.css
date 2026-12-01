@@ -103,7 +103,21 @@ img, svg { display: block; }
 .iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; color: var(--grey); border-radius: var(--r-ui); }
 .iconbtn:hover { background: var(--panel); color: var(--ink); }
 .icon { width: 20px; height: 20px; flex: none; }
+/* The arrow before a link and the tick on a message are drawn here. Neither of the site's two typefaces has them, so
+   as characters they were borrowed from whatever font the visitor's computer offered: thinner than the letters beside
+   them on one computer, heavier on the next. Drawn, they are the same everywhere and take the weight of the text. */
 .arrow::before { content: "\2192"; margin-right: 0.4em; }
+.tick { font-style: normal; }
+@supports ((-webkit-mask-image: none) or (mask-image: none)) {
+  .arrow::before { content: ""; display: inline-block; width: 0.93em; height: 0.62em; margin-right: 0.42em; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16' fill='none' stroke='%23000' stroke-width='2.1'%3E%3Cpath d='M1 8h21M15.2 1.5 22 8l-6.8 6.5'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16' fill='none' stroke='%23000' stroke-width='2.1'%3E%3Cpath d='M1 8h21M15.2 1.5 22 8l-6.8 6.5'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+  .tick { display: inline-block; overflow: hidden; width: 0.95em; height: 0.72em; vertical-align: -0.02em; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12' fill='none' stroke='%23000' stroke-width='1.7'%3E%3Cpath d='M1.4 6.4 5.7 10.5 14.6 1.5'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12' fill='none' stroke='%23000' stroke-width='1.7'%3E%3Cpath d='M1.4 6.4 5.7 10.5 14.6 1.5'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+  .tick + .tick { margin-left: -0.42em; }
+}
+@media (forced-colors: active) { .arrow::before, .tick { forced-color-adjust: none; } }
 
 /* Forms ---------------------------------------------------------------- */
 .field { display: block; margin-bottom: 18px; }

@@ -136,10 +136,13 @@
   };
 
   /* Direct messages ------------------------------------------------------------------ */
+  /* One tick for sent, two for read. The style sheet draws it, so that it looks the same on every computer. The
+     character inside is what an old browser shows in its place. */
+  var TICK = '<i class="tick">✓</i>';
   function bubblesHTML(msgs, other) {
     if (!msgs.length) return '<div class="empty"><b>No messages yet</b><p>Say hello to ' + esc(other.name.split(' ')[0]) + '.</p></div>';
     return '<div class="bubbles">' + withDays(msgs, function (m) {
-      return '<div class="bub' + (m.mine ? ' bub--me' : '') + '"><p>' + CQ.rich(m.body) + '</p><small>' + CQ.clock(m.created_at) + (m.mine ? ' <span aria-label="' + (m.read ? 'Read' : 'Sent') + '">' + (m.read ? '✓✓' : '✓') + '</span>' : '') + '</small></div>';
+      return '<div class="bub' + (m.mine ? ' bub--me' : '') + '"><p>' + CQ.rich(m.body) + '</p><small>' + CQ.clock(m.created_at) + (m.mine ? ' <span class="ticks" role="img" aria-label="' + (m.read ? 'Read' : 'Sent') + '">' + (m.read ? TICK + TICK : TICK) + '</span>' : '') + '</small></div>';
     }) + '</div>';
   }
   function convList(list, currentId) {
