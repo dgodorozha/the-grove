@@ -151,7 +151,7 @@ export function spanOf(text: string, year: number): [string | null, string | nul
 // 'neurips' and 'aaai'. Used so a source never repeats a conference The Grove or a member already lists.
 const ALIAS: Record<string, string> = { nips: 'neurips', sigkdd: 'kdd', ecmlpkdd: 'ecml' };
 export function stem(name: string): string {
-  const s = String(name ?? '').split(',')[0].replace(/^\s*(?:ACM|IEEE(?:\/CVF)?|USENIX|IACR)[\s/]+(?=\S)/i, '').toLowerCase().replace(/\b(19|20)\d\d\b/g, ' ').replace(/[-'’ ]\d\d\b/g, ' ').replace(/[^a-z0-9]+/g, '').replace(/^(.*?[a-z])\d\d$/, '$1');
+  const s = String(name ?? '').split(',')[0].replace(/^\s*(?:ACM|IEEE(?:\/CVF)?|USENIX|IACR)[\s/]+(?=\S)/i, '').toLowerCase().replace(/\b(19|20)\d\d\b/g, ' ').replace(/[-'’ ]\d\d\b/g, ' ').replace(/[^a-z0-9]+/g, '').replace(/^(.*?[a-z])(?:19|20)\d\d$/, '$1').replace(/^(.*?[a-z])\d\d$/, '$1');
   return ALIAS[s] ?? s;
 }
 function yearOf(c: Row): number {
@@ -160,10 +160,18 @@ function yearOf(c: Row): number {
   const s = /[-'’ ](\d\d)\b/.exec(c.name ?? '') ?? /(\d\d)(?:_[a-z]+)?$/.exec(c.id ?? '');
   return s ? 2000 + Number(s[1]) : 0;
 }
-async function listed(notFrom: string[]): Promise<Set<string>> {
-  const rows: Row[] = await rest('GET', 'conferences?select=id,name,start,source,source_key&limit=2000') ?? [];
+// What one list finds already there: everything The Grove or a member lists, and what the lists whose names come
+// before its own have. The order is fixed, so two lists that hold the same conference never both give way on the
+// same night and both lose it: the one that comes first keeps it, whichever of them is read first.
+async function listed(id: string): Promise<Set<string>> {
+  const rows: Row[] = [];
+  for (let from = 0; from < 20000; from += 1000) {   // the API gives a thousand rows in one answer and no more
+    const part: Row[] = await rest('GET', 'conferences?select=id,name,start,source,source_key&order=id&limit=1000&offset=' + from) ?? [];
+    rows.push(...part);
+    if (part.length < 1000) break;
+  }
   const taken = new Set<string>();
-  rows.filter((c) => !notFrom.includes(c.source ?? '')).forEach((c) => {
+  rows.filter((c) => !c.source || c.source < id).forEach((c) => {
     taken.add(stem(c.name) + ':' + yearOf(c));
     if (c.source && c.source_key) taken.add(stem(c.source_key) + ':' + yearOf(c));   // the name the source itself files it under
   });
@@ -202,7 +210,7 @@ export function ccfRows(all: Row[], cfg: Row, taken: Set<string>, now: string): 
 async function ccf_deadlines(cfg: Row): Promise<Found> {
   const all = await askJSON(cfg.url ?? 'https://ccfddl.com/conference/allconf.json').catch(async () => await askJSON(cfg.mirror ?? 'https://raw.githubusercontent.com/ccfddl/ccfddl.github.io/page/conference/allconf.json'));
   if (!Array.isArray(all)) throw new Error('the list of conferences is not in the form expected');
-  return { table: 'conferences', rows: ccfRows(all, cfg, await listed(['ccf_deadlines', 'hf_deadlines']), today()) };
+  return { table: 'conferences', rows: ccfRows(all, cfg, await listed('ccf_deadlines'), today()) };
 }
 
 const HF_FIELDS: Record<string, string> = { 'web-search': 'Information retrieval', 'computer-graphics': 'Graphics and multimedia', 'human-computer-interaction': 'Human computer interaction' };
@@ -244,7 +252,7 @@ async function hf_deadlines(cfg: Row): Promise<Found> {
   if (!files.length) throw new Error('no conference files were found in the archive');
   const entries: Row[] = [];
   for (const f of files) { try { const d = parseYaml(f); (Array.isArray(d) ? d : [d]).forEach((e) => entries.push(e)); } catch (_e) { /* one bad file does not stop the rest */ } }
-  return { table: 'conferences', rows: hfRows(entries, await listed(['hf_deadlines']), today()) };
+  return { table: 'conferences', rows: hfRows(entries, await listed('hf_deadlines'), today()) };
 }
 
 // ---- Funding calls: UKRI, Grants.gov, the EU portal -----------------------------------------------------------------
@@ -508,7 +516,10 @@ async function openalex(cfg: Row): Promise<Found> {
 //   list    where the entries are in JSON     map     where each part of an entry is: a path such as a.b.0.c, a
 //                                                     column number, a tag, a calendar property; a|b is a or else b
 //   field   the discipline; map.sub gives an area within it, renamed by subs; areas places an entry by its words
-//   only    {"at": .., "match": ".."} keeps the entries that match; skip leaves out names that match
+//   only    {"at": .., "match": ".."} keeps the entries that match, and not leaves out those that do; skip leaves
+//           out names that match
+//   online  {"place": "Online", "least": 2} for a list whose entries with no place are held online: they are given
+//           that as their place, and left out when they last fewer days than least (a talk and not a meeting)
 //   keep    how many, soonest first (200)     longest how many days a meeting may last (21)
 
 const TOPICS: [number, string][] = [[576, 'Epistemology'], [577, 'Metaphysics'], [639, 'Metaphysics and epistemology'], [578, 'Philosophy of mind'], [574, 'Philosophy of language'], [634, 'Logic'],
@@ -522,14 +533,16 @@ const LISTS: Record<string, Row> = {
     field: 'Physics', subs: { 'Experiment-HEP': 'Particle physics', 'Phenomenology-HEP': 'Particle physics', 'Theory-HEP': 'Particle physics', Lattice: 'Particle physics', 'Experiment-Nucl': 'Nuclear physics',
       'Theory-Nucl': 'Nuclear physics', 'Math and Math Physics': 'Mathematical physics', 'Gravitation and Cosmology': 'Gravitation and cosmology', 'Quantum Physics': 'Quantum physics', 'Condensed Matter': 'Condensed matter',
       Accelerators: 'Accelerators and instruments', Instrumentation: 'Accelerators and instruments', Computing: 'Computing and data', 'Data Analysis and Statistics': 'Computing and data', 'General Physics': '', Other: '' } },
-  mathmeetings: { kind: 'rss', url: 'https://mathmeetings.net/index.rss', map: { name: 'title', url: 'link', key: 'guid|link', when: 'description' },
-    pattern: '^\\s*(?<start>\\d{4}-\\d\\d-\\d\\d) through (?<end>\\d{4}-\\d\\d-\\d\\d),\\s*(?<place>.*?)\\s*$', field: 'Mathematics', skip: 'cancel+ed|postponed|\\bseminar\\b' },
+  mathmeetings: { kind: 'json', url: 'https://mathmeetings.net/conferences.json', list: 'conferences',
+    map: { name: 'title', start: 'start_date', end: 'end_date', place: ['city', 'country'], url: 'homepage', key: 'id', sub: 'tags.0.name' }, link: 'https://mathmeetings.net/conferences/view/{key}',
+    subs: { 'gm.general-mathematics': '', 'ap.analysis-of-pdes': 'Analysis of PDEs', 'ca.classical-analysis-and-odes': 'Classical analysis and ODEs', 'kt.k-theory-and-homology': 'K-theory and homology' },
+    field: 'Mathematics', skip: 'cancel+ed|postponed|\\bseminar\\b', not: { at: 'meeting_type', match: 'seminar|lecture series' } },
   philevents: { kind: 'csv', urls: TOPICS.map(([n, sub]) => ({ url: 'https://philevents.org/search/topic/' + n + '?format=csv', sub })), map: { key: 0, name: 1, place: 7, start: 22, end: 23 },
-    only: { at: 3, match: '^conference' }, link: 'https://philevents.org/event/show/{key}', field: 'Philosophy', keep: 150, pause: 700 },
+    only: { at: 3, match: '^conference' }, link: 'https://philevents.org/event/show/{key}', field: 'Philosophy', keep: 150, pause: 700, longest: 14, online: { place: 'Online', least: 2 } },
   econbiz: { kind: 'json', url: 'https://api.econbiz.de/v1/search?q=date:%5B{today}%20TO%20{to}%5D&ff=type:event&size=100&sort=date%20asc', list: 'hits.hits',
     map: { name: 'title', when: 'date.0', place: 'conference_place.0', url: 'identifier_url.0', key: 'id' }, place_after: ' - ', field: 'Economics and business', skip: 'cancel+ed|postponed|^(cfp|call for)\\b' },
   iupac: { kind: 'json', url: 'https://iupac.org/wp-json/tribe/events/v1/events?per_page=50&page={page}&start_date={today}', size: 50, pages: 3, list: 'events',
-    map: { name: 'title', start: 'start_date', end: 'end_date', place: ['venue.city', 'venue.country'], url: 'website|url', key: 'id' }, field: 'Chemistry' },
+    map: { name: 'title', start: 'start_date', end: 'end_date', place: ['venue.city', 'venue.country'], url: 'website|url', key: 'id' }, field: 'Chemistry', skip: 'cancel+ed|postponed|\\bcourse\\b|^GWB\\d' },
   egu: { kind: 'ical', url: 'https://www.egu.eu/meetings/ical/', field: 'Earth sciences' },
   databio: { kind: 'json', url: 'https://raw.githubusercontent.com/databio/conferences/main/data/conferences.json', list: 'conferences', add_year: true,
     map: { name: 'name', full: 'full_name', start: 'start_date', end: 'end_date', place: 'location', url: 'link', key: ['name', 'year'], year: 'year', deadlines: 'deadlines' }, field: 'Biology: Computational biology' },
@@ -628,11 +641,12 @@ async function listOf(id: string, cfg: Row): Promise<Found> {
     }
     if (targets.length > 1) await pause(cfg.pause ?? 400);
   }
-  const taken = await listed([id]), seen = new Set<string>(), rows: Row[] = [];
-  const only = cfg.only ? new RegExp(String(cfg.only.match), 'i') : null, skip = new RegExp(cfg.skip ?? 'cancel+ed|postponed', 'i'), pattern = cfg.pattern ? new RegExp(cfg.pattern) : null;
+  const taken = await listed(id), seen = new Set<string>(), rows: Row[] = [];
+  const only = cfg.only ? new RegExp(String(cfg.only.match), 'i') : null, not = cfg.not ? new RegExp(String(cfg.not.match), 'i') : null;
+  const skip = new RegExp(cfg.skip ?? 'cancel+ed|postponed', 'i'), pattern = cfg.pattern ? new RegExp(cfg.pattern) : null;
   const areas: [RegExp, string][] = (cfg.areas ?? []).map((a: string[]) => [new RegExp(a[0], 'i'), a[1]]);
   for (const { o, sub } of entries) {
-    if (only && !only.test(read(o, cfg.only.at))) continue;
+    if ((only && !only.test(read(o, cfg.only.at))) || (not && not.test(read(o, cfg.not.at)))) continue;
     let name = tidy(read(o, map.name));
     const key = read(o, map.key) || name;
     if (!name || seen.has(key) || skip.test(name)) continue;
@@ -647,17 +661,22 @@ async function listOf(id: string, cfg: Row): Promise<Found> {
     if (end < now || start > far || (Date.parse(end) - Date.parse(start)) / 86400000 > (cfg.longest ?? 21)) continue;   // over, too far off, or a whole term and not a meeting
     const year = start.slice(0, 4);
     if (cfg.add_year && !/\b(19|20)\d\d\b/.test(name)) name += ' ' + (read(o, map.year) || year);
-    if (taken.has(stem(name) + ':' + year)) continue;
-    seen.add(key);
+    // Not what another list already has, and not twice from this one: a list can file one meeting under two numbers.
+    const twin = same(name).length > 3 ? same(name) + ':' + start : key;
+    if (taken.has(stem(name) + ':' + year) || seen.has(twin)) continue;
+    seen.add(key); seen.add(twin);
     let full = tidy(read(o, map.full));
     if (same(full) === same(name) || same(full) === same(name.replace(/\s*\b(19|20)\d\d$/, ''))) full = '';
     // Where it belongs: the discipline of the list, and within it the area the entry names; or, for a list of
     // every kind, the first discipline whose words the entry uses.
-    const subject = tidy(read(o, map.sub)) || sub, area = cfg.subs ? (cfg.subs[subject] ?? subject) : subject, placed = areas.find((a) => a[0].test(subject + ' ' + name));
+    // A tag such as 'nt.number-theory' reads as 'Number theory'.
+    const subject = tidy(read(o, map.sub)) || sub, renamed = cfg.subs?.[subject], placed = areas.find((a) => a[0].test(subject + ' ' + name));
+    const area = renamed ?? (/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(subject) ? subject.slice(subject.indexOf('.') + 1).replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase()) : subject);
     const field = areas.length ? (placed ? placed[1] : (cfg.field ?? '')) : (cfg.field && area && !String(cfg.field).includes(':') ? cfg.field + ': ' + area : (cfg.field ?? area));
     let place = tidy(g.place ?? read(o, map.place));
     if (cfg.place_after && place.includes(cfg.place_after)) place = place.slice(place.lastIndexOf(cfg.place_after) + String(cfg.place_after).length);
     place = place.replace(/\s*;\s*/g, ', ').split(/\s*,\s*/).filter((p, i, a) => p && a.indexOf(p) === i).join(', ');   // 'Singapore, Singapore' says it once
+    if (!place && cfg.online) { if ((Date.parse(end) - Date.parse(start)) / 86400000 + 1 < (cfg.online.least ?? 1)) continue; place = String(cfg.online.place ?? 'Online'); }
     const dl: Row[] = map.deadlines ? ((at(o, map.deadlines) as Row[] | undefined) ?? []).filter((x) => x && dayOf(x.date)) : [];
     const due = dl.filter((x) => /paper|abstract|submission|poster|proposal/i.test(String(x.name))).map((x) => dayOf(x.date) as string).sort().pop() ?? null;
     rows.push({ name: clip(name, 120), full: clip(full, 300), field: clip(field, 80), start, end, place: clip(place, 200),
