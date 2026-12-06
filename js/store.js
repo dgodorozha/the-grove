@@ -110,7 +110,9 @@
     var list = db.opps.filter(function (x) { return (!x.owner_id || db.profiles[x.owner_id]) && (!opts.kind || x.kind === opts.kind); }).map(function (x) {
       var v = clone(x), o = x.owner_id ? db.profiles[x.owner_id] : null, last = x.end || x.start || x.closes;
       v.owner = o ? lite(o) : null; v.ownerSample = !!(o && o.sample); v.from = fromOf(x);
-      v.area = x.area || ''; v.areaSlug = CQ.slug(x.area);
+      /* 'Social sciences: Law' is the area Law within Social sciences; an area with no colon stands on its own. */
+      var ga = /^([^:]{2,40}):\s+(.+)$/.exec(String(x.area || '').trim());
+      v.area = ga ? ga[1] : (x.area || ''); v.areaSlug = CQ.slug(v.area); v.sub = ga ? ga[2] : ''; v.subSlug = CQ.slug(v.sub);
       v.interested = db.oppUsers.filter(function (u) { return u[0] === x.id; }).length;
       v.amInterested = !!m && has(db.oppUsers, x.id, m.id);
       v.mine = !!m && x.owner_id === m.id;
@@ -658,12 +660,16 @@
     opportunityAreas: function (opts) {
       opts = opts || {};
       var by = {}, out = [];
+      function most(a, b) { return b.count - a.count || a.name.localeCompare(b.name); }
       oppList({ kind: opts.kind, when: opts.when }).forEach(function (x) {
         if (!x.areaSlug) return;
-        if (!by[x.areaSlug]) out.push(by[x.areaSlug] = { name: x.area, slug: x.areaSlug, count: 0 });
-        by[x.areaSlug].count++;
+        var g = by[x.areaSlug];
+        if (!g) out.push(g = by[x.areaSlug] = { name: x.area, slug: x.areaSlug, count: 0, areas: [], within: {} });
+        g.count++;
+        if (x.subSlug) { if (!g.within[x.subSlug]) g.areas.push(g.within[x.subSlug] = { name: x.sub, slug: x.subSlug, count: 0 }); g.within[x.subSlug].count++; }
       });
-      out.sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+      out.forEach(function (g) { delete g.within; g.areas.sort(most); });
+      out.sort(most);
       return ok(out);
     },
     areaNames: function () { return ok(areaNames()); },

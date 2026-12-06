@@ -274,7 +274,7 @@
        submissions was read from the journal's own site on the day given in JOURNALS_CHECKED. */
     var JOURNALS_CHECKED = '2026-12-04';
     function journal(id, title, about, detail, url) {
-      opps.push({ id: id, kind: 'journal', area: 'Machine learning', owner_id: '', title: title, funder: '', about: about, detail: detail, place: '', closes: '', start: '', end: '', url: url, checked: JOURNALS_CHECKED, created_at: JOURNALS_CHECKED + 'T12:00:00.000Z' });
+      opps.push({ id: id, kind: 'journal', area: 'Physical sciences and engineering: Computer science', owner_id: '', title: title, funder: '', about: about, detail: detail, place: '', closes: '', start: '', end: '', url: url, checked: JOURNALS_CHECKED, created_at: JOURNALS_CHECKED + 'T12:00:00.000Z' });
     }
     journal('o_tmlr', 'Transactions on Machine Learning Research (TMLR)',
       'A journal of machine learning research with a rolling submission process and a shortened review period. Papers are sent in through OpenReview. It takes a break each December.',
@@ -438,6 +438,8 @@
       source('grants_gov', 'Grants.gov', 'https://www.grants.gov/', 'opportunities', 'Funding opportunities from Grants.gov, where the government of the United States lists its grants.'),
       source('eu_portal', 'EU Funding and Tenders Portal', 'https://ec.europa.eu/info/funding-tenders/opportunities/portal/', 'opportunities', 'Calls for proposals from the Funding and Tenders Portal of the European Commission.'),
       source('jobs_ac_uk', 'jobs.ac.uk', 'https://www.jobs.ac.uk/', 'opportunities', 'Vacancies from the feeds of jobs.ac.uk. Each one links to the full advert there.', true),
+      source('inspire_jobs', 'INSPIRE', 'https://inspirehep.net/jobs', 'opportunities', 'Positions and fellowships in physics, astronomy and the mathematics and computing around them, from the jobs list of INSPIRE.'),
+      source('openalex_journals', 'OpenAlex', 'https://openalex.org/', 'opportunities', 'The most cited journals in each field, and what each charges authors, from OpenAlex, an open index of research (CC0). Read once a week.'),
       source('arxiv', 'arXiv', 'https://arxiv.org/', 'preprints', 'New preprints from arXiv. Thank you to arXiv for use of its open access interoperability. The Grove is not endorsed by arXiv.'),
       source('openalex', 'OpenAlex', 'https://openalex.org/', 'publications', 'Publications and citation counts from OpenAlex, an open index of research (CC0). Its marks for retracted papers come from the Retraction Watch database, which Crossref keeps open.'),
       source('hf_datasets', 'Hugging Face Hub', 'https://huggingface.co/datasets', 'datasets', 'The datasets most in use on the Hugging Face Hub at the moment.'),

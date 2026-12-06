@@ -559,8 +559,7 @@ async function openalex_journals(cfg: Row): Promise<Found> {
       if (Number(Object.keys(share).sort((a, b) => share[Number(b)] - share[Number(a)])[0]) !== id) continue;
       seen.add(sid);
       const fee = Number(j.apc_usd) > 0 ? Number(j.apc_usd).toLocaleString('en-GB') + ' US dollars' : '', h = Number(j.summary_stats?.h_index) || 0;
-      const about = topics.slice(0, 3).map((t) => String(t.display_name ?? '').trim()).filter(Boolean).join(', ');
-      rows.push({ kind: 'journal', area: group + ': ' + name, title, funder: clip(j.host_organization_name ?? '', 200), about: clip(about ? 'Publishes most on ' + about : '', 400),
+      rows.push({ kind: 'journal', area: group + ': ' + name, title, funder: clip(j.host_organization_name ?? '', 200), about: '',
         detail: clip([j.is_oa ? 'Open access' + (fee ? ', publication fee about ' + fee : '') : 'Subscription or hybrid' + (fee ? ', open access option about ' + fee : ''), h ? 'h index ' + h : ''].filter(Boolean).join('. '), 200),
         place: '', closes: null, url: web(j.homepage_url) || 'https://openalex.org/sources/' + sid, source_key: sid });
       if (++n >= each) break;
@@ -709,6 +708,8 @@ async function entriesOf(id: string, cfg: Row, usual: Row) {
     }
     if (targets.length > 1) await pause(cfg.pause ?? 400);
   }
+  // A trial reading that is asked to shows the first entry as the list gives it, to write its map from.
+  if (cfg.dry && cfg.peek) console.log(JSON.stringify({ source: id, entries: entries.length, peek: clip(JSON.stringify(entries[0]?.o ?? null), 1800) }));
   return { now, far, map, read, entries };
 }
 
@@ -775,7 +776,7 @@ const OPPS: Record<string, Row> = {
   inspire_jobs: { kind: 'json', url: 'https://inspirehep.net/api/jobs?size=100&page={page}&sort=mostrecent&status=open&fields=position,institutions,ranks,regions,deadline_date,urls,arxiv_categories,status', size: 100, pages: 3,
     list: 'hits.hits', only: { at: 'metadata.status', match: '^open$' }, link: 'https://inspirehep.net/jobs/{key}', keep: 200,
     map: { title: 'metadata.position', by: 'metadata.institutions.0.value', detail: 'metadata.ranks.0', place: 'metadata.regions.0', closes: 'metadata.deadline_date', url: 'metadata.urls.0.value', key: 'id', sub: 'metadata.arxiv_categories.0', type: 'metadata.ranks.0' },
-    as: 'position', kinds: [['\\bfellowships?\\b', 'fellowship']], area: 'Physics and astronomy', areas: [['^(math(?!-ph)|stat)', 'Mathematics and statistics'], ['^cs\\b', 'Computer science']],
+    as: 'position', kinds: [['\\bfellowships?\\b', 'fellowship']], drop: '\\s*\\(main\\)$', area: 'Physics and astronomy', areas: [['^(math(?!-ph)|stat)', 'Mathematics and statistics'], ['^cs\\b', 'Computer science']],
     names: { POSTDOC: 'Postdoctoral', PHD: 'PhD', JUNIOR: 'Junior faculty', SENIOR: 'Senior faculty', STAFF: 'Staff', VISITOR: 'Visiting', MASTER: 'Master', UNDERGRADUATE: 'Undergraduate', OTHER: '' } },
 };
 async function oppsOf(id: string, cfg: Row): Promise<Found> {
@@ -783,6 +784,7 @@ async function oppsOf(id: string, cfg: Row): Promise<Found> {
   const only = cfg.only ? new RegExp(String(cfg.only.match), 'i') : null, not = cfg.not ? new RegExp(String(cfg.not.match), 'i') : null, skip = new RegExp(cfg.skip ?? 'cancel+ed|withdrawn', 'i');
   const kinds: [RegExp, string][] = (cfg.kinds ?? []).map((k: string[]) => [new RegExp(k[0], 'i'), k[1]]), areas: [RegExp, string][] = (cfg.areas ?? []).map((a: string[]) => [new RegExp(a[0], 'i'), a[1]]);
   const named = (v: string) => String(cfg.names?.[v] ?? v), part = (o: any, spec: unknown) => (Array.isArray(spec) ? spec : [spec]).map((p) => named(tidy(read(o, p)))).filter(Boolean).join(', ');
+  const drop = cfg.drop ? new RegExp(String(cfg.drop), 'gi') : null;   // what a list adds to the name of an employer and nobody needs
   const seen = new Set<string>(), rows: Row[] = [];
   for (const { o, sub } of entries) {
     if ((only && !only.test(read(o, cfg.only.at))) || (not && not.test(read(o, cfg.not.at)))) continue;
@@ -792,7 +794,7 @@ async function oppsOf(id: string, cfg: Row): Promise<Found> {
     if (closes && closes < now) continue;   // closed already
     seen.add(key);
     const subject = named(tidy(read(o, map.sub)) || sub), placed = areas.find((a) => a[0].test(subject + ' ' + title)), kind = (kinds.find((k) => k[0].test(title + ' ' + read(o, map.type))) ?? [null, cfg.as ?? 'position'])[1];
-    rows.push({ kind, area: clip(placed ? placed[1] : areas.length ? (cfg.area ?? '') : (subject || cfg.area || ''), 80), title: clip(title, 300), funder: clip(part(o, map.by), 200), about: clip(untag(read(o, map.about)), 400),
+    rows.push({ kind, area: clip(placed ? placed[1] : areas.length ? (cfg.area ?? '') : (subject || cfg.area || ''), 80), title: clip(title, 300), funder: clip(drop ? part(o, map.by).replace(drop, '').trim() : part(o, map.by), 200), about: clip(untag(read(o, map.about)), 400),
       detail: clip(part(o, map.detail), 200), place: clip(part(o, map.place) || String(cfg.place ?? ''), 200), closes,
       url: web(read(o, map.url)) || (cfg.link ? String(cfg.link).replace('{key}', encodeURIComponent(key)) : ''), source_key: key });
   }
@@ -821,7 +823,7 @@ async function run(id: string, forced: boolean): Promise<Row> {
     const found = await reader(cfg);
     // A trial reading: what would be written is put in the log, and nothing is written.
     if (cfg.dry) {
-      console.log(JSON.stringify({ source: id, trial: true, rows: found.rows.length, first: found.rows.slice(0, 6) }));
+      console.log(JSON.stringify({ source: id, trial: true, rows: found.rows.length, note: found.note ?? '', first: found.rows.slice(0, 6) }));
       await mark({ ran_at: null, note: 'a trial reading found ' + found.rows.length + ' and wrote nothing' });
       return { source: id, done: true, trial: true, rows: found.rows.length, first: found.rows.slice(0, 6) };
     }

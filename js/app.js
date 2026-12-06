@@ -18,7 +18,7 @@
     [/^c\/([^/]+)(?:\/([^/]+))?$/, 'communities', ['id', 'channel']],
     [/^publications(?:\/(cited))?$/, 'publications', ['sort']],
     [/^conferences(?:\/(past))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?$/, 'conferences', ['when', 'area', 'sub']],
-    [/^opportunities(?:\/([a-z]+)(?:\/(closed))?(?:\/in\/([^/]+))?)?$/, 'opportunities', ['kind', 'when', 'area']],
+    [/^opportunities(?:\/([a-z]+)(?:\/(closed))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?)?$/, 'opportunities', ['kind', 'when', 'area', 'sub']],
     [/^data(?:\/(used))?$/, 'data', ['sort']],
     [/^analytics(?:\/(network))?$/, 'analytics', ['scope']],
     [/^messages(?:\/([^/]+))?$/, 'messages', ['id']],
