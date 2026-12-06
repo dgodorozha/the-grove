@@ -34,16 +34,41 @@
   function withCounts(list) { return Promise.all([list, CQ.store.opportunityCounts()]); }
   /* On a narrow screen the row of kinds slides sideways: bring the current one into view. */
   function showCurrent() {
-    var row = document.querySelector('.tabs--sections'), cur = row && row.querySelector('[aria-current="true"]');
-    if (!row || row.scrollWidth <= row.clientWidth + 1) return;
-    row.classList.add('tabs--slides');
-    if (cur) row.scrollLeft += cur.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - cur.offsetWidth) / 2;
-    function edge() { row.classList.toggle('is-scrolled', row.scrollLeft > 4); }
-    row.addEventListener('scroll', edge, { passive: true }); edge();
+    /* A row that is wider than the screen slides sideways: the sections, and on a narrow screen a long bar of areas. */
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs--sections, .areabar--many'), function (row) {
+      var cur = row.querySelector('[aria-current="true"]');
+      if (row.scrollWidth <= row.clientWidth + 1) return;
+      row.classList.add(row.classList.contains('areabar') ? 'areabar--slides' : 'tabs--slides');
+      if (cur) row.scrollLeft += cur.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - cur.offsetWidth) / 2;
+      function edge() { row.classList.toggle('is-scrolled', row.scrollLeft > 4); }
+      row.addEventListener('scroll', edge, { passive: true }); edge();
+    });
   }
 
   /* Entries that nobody on The Grove typed in: where one came from, and under a list the credit each source
      asks for with the day it was last read (SETUP.md, Sources). Only the sources with an entry in the list are named. */
+  /* A long list is shown a part at a time. How much of it is open is remembered while the same list stays in view,
+     so that marking one entry does not close the list up again. */
+  var STEP = 40, shown = { key: '', n: STEP };
+  function moreRow(total) {
+    var left = total - shown.n;
+    return '<p class="lib__more" data-more><button class="btn btn--line" type="button" data-act="list-more">' + (left > STEP ? 'Show ' + STEP + ' more' : 'Show the last ' + left) + '</button>' +
+      '<span>' + CQ.num(shown.n) + ' of ' + CQ.num(total) + ' shown</span></p>';
+  }
+  function part(key, items) {
+    if (shown.key !== key) shown = { key: key, n: STEP };
+    if (items.length <= shown.n + 8) return items.join('');            /* a handful more is not worth a button */
+    return items.map(function (html, i) { return i < shown.n ? html : html.replace('<article class="item"', '<article class="item" hidden'); }).join('') + moreRow(items.length);
+  }
+  CQ.actions['list-more'] = function (el) {
+    var row = el.closest('[data-more]'), list = row.parentNode, rest = list.querySelectorAll('.item[hidden]'), first = rest[0], i;
+    for (i = 0; i < rest.length && i < STEP; i++) rest[i].hidden = false;
+    shown.n += STEP;
+    if (rest.length > STEP) row.outerHTML = moreRow(list.querySelectorAll('.item').length); else list.removeChild(row);
+    /* The place is kept for someone using the keyboard: the first entry that has just appeared. */
+    var to = first && (first.querySelector('h2 a') || first.querySelector('a, button'));
+    if (to) to.focus({ preventScroll: true });
+  };
   function fromSource(f) { return 'From ' + (f.url ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>' : esc(f.name)); }
   function credits(sources, list) {
     var used = sources.filter(function (s) { return list.some(function (x) { return x.from && x.from.id === s.id; }); });
@@ -117,7 +142,7 @@
         if (chosen && !areas.some(function (a) { return a.slug === area; })) areas = areas.concat([{ name: chosen.name, slug: area, count: 0 }]);
         function link(k, label) { return '<a href="#/conferences' + (k === 'past' ? '/past' : '') + (area ? '/in/' + encodeURIComponent(area) : '') + '" aria-current="' + (when === k) + '">' + label + '</a>'; }
         var tabs = link('upcoming', 'Upcoming') + link('past', 'Past'), bar = areas.length > 1 ? areaBar(base, areas, area, all.length) : '';
-        var body = list.length ? list.map(function (c) { return confItem(c, base, area); }).join('') :
+        var body = list.length ? part('conferences/' + when + '/' + area, list.map(function (c) { return confItem(c, base, area); })) :
           chosen ? '<div class="empty lib__empty"><b>No ' + (when === 'past' ? 'past' : 'upcoming') + ' conferences in ' + esc(chosen.name) + '</b><p>The other areas may have something.</p><a class="btn btn--line" href="' + base + '">Show all areas</a></div>' :
           '<div class="empty lib__empty"><b>' + (when === 'past' ? 'No past conferences listed' : 'No upcoming conferences listed') + '</b><p>Post one so that others can see who is going.</p>' + postBtn('conferences', 'Post a conference') + '</div>';
         return libraryHead('conferences', r[1]) +
@@ -156,7 +181,7 @@
   /* The bar that selects an area: everything first, then each area with how many it holds. */
   function areaBar(base, areas, current, total) {
     function chip(href, label, n, on) { return '<a class="chip" href="' + href + '" aria-current="' + on + '">' + esc(label) + '<span class="n">' + CQ.num(n) + '</span></a>'; }
-    return '<nav class="areabar" aria-label="Area"><span class="areabar__label">Area</span>' + chip(base, 'All areas', total, !current) +
+    return '<nav class="areabar' + (areas.length > 6 ? ' areabar--many' : '') + '" aria-label="Area"><span class="areabar__label">Area</span>' + chip(base, 'All areas', total, !current) +
       areas.map(function (a) { return chip(base + '/in/' + encodeURIComponent(a.slug), a.name, a.count, a.slug === current); }).join('') + '</nav>';
   }
   CQ.views.opportunities = {
@@ -173,7 +198,7 @@
         if (chosen && !areas.some(function (a) { return a.slug === area; })) areas = areas.concat([{ name: chosen.name, slug: area, count: 0 }]);
         function link(k, label) { return '<a href="' + cur.href + (k === 'closed' ? '/closed' : '') + (area ? '/in/' + encodeURIComponent(area) : '') + '" aria-current="' + (when === k) + '">' + label + '</a>'; }
         var tabs = link('open', 'Open') + link('closed', 'Closed'), bar = areas.length ? areaBar(base, areas, area, all.length) : '';
-        var body = list.length ? list.map(function (x) { return oppItem(x, base, area); }).join('') :
+        var body = list.length ? part(cur.key + '/' + when + '/' + area, list.map(function (x) { return oppItem(x, base, area); })) :
           chosen ? '<div class="empty lib__empty"><b>Nothing ' + (when === 'closed' ? 'closed' : 'open') + ' in ' + esc(chosen.name) + ' at the moment</b><p>The other areas may have something.</p><a class="btn btn--line" href="' + base + '">Show all areas</a></div>' :
           '<div class="empty lib__empty"><b>' + (when === 'closed' ? 'Nothing here has closed yet' : 'No ' + cur.label.toLowerCase() + ' listed at the moment') + '</b><p>' + (when === 'closed' ? 'Past ' + cur.label.toLowerCase() + ' stay here for reference.' : 'Post one so that others can find it.') + '</p>' +
           (when === 'closed' ? '' : postBtn(cur.key, 'Post a ' + cur.one)) + '</div>';

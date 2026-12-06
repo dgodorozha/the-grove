@@ -349,7 +349,7 @@
       box.innerHTML = !list.length ? '<span class="muted">Gateway to Research lists none under this name.</span>' :
         '<ul class="projects">' + list.map(function (x) {
           return '<li><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a><span>' + esc([x.funder, x.kind, x.start ? CQ.dateRange(x.start, x.end) : '', x.status].filter(Boolean).join(', ')) + '</span></li>';
-        }).join('') + '</ul><p class="muted">The newest ' + list.length + (d.total > list.length ? ' of ' + CQ.num(d.total) : '') + ', from <a href="' + esc(d.more || 'https://gtr.ukri.org/') + '" target="_blank" rel="noopener">UKRI Gateway to Research</a>.</p>';
+        }).join('') + '</ul><p class="muted">' + list.length + (d.total > list.length ? ' of ' + CQ.num(d.total) : '') + ', from <a href="' + esc(d.more || 'https://gtr.ukri.org/') + '" target="_blank" rel="noopener">UKRI Gateway to Research</a>.</p>';
     }).catch(function (e) { box.innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
   };
   CQ.views.institution = {

@@ -626,6 +626,8 @@ a.row__inst:hover { text-decoration: underline; text-underline-offset: 3px; }
 .item__foot .textbtn[aria-pressed="true"] { color: var(--ink); }
 .textbtn--quiet, .item__foot .textbtn--quiet { color: var(--grey-2); font-weight: 400; }
 .lib__empty { margin-left: calc(24% + 24px); }
+/* Under a long list: the button that opens the next part of it, and how much is open */
+.lib__more { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 26px 0 4px calc(24% + 24px); border-top: 1px solid var(--line); color: var(--grey); font-size: var(--t-2); }
 @media (max-width: 1180px) {
   .lib__top > .sidenav { display: none; }
   .lib__top { grid-template-columns: minmax(0, 1fr); padding-bottom: 18px; }
@@ -635,6 +637,7 @@ a.row__inst:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 860px) {
   .item { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 22px 0 24px; }
   .lib__empty { margin-left: 0; }
+  .lib__more { padding-left: 0; padding-top: 22px; }
   .toolbar__search { flex-basis: 100%; }
   .brandtile { min-height: 160px; }
 }
@@ -743,6 +746,15 @@ p.commentform { margin-top: 12px; }
 .chip[aria-current="true"] .n { color: rgba(255, 255, 255, 0.74); }
 .chip:focus-visible { border-radius: 999px; }
 @media (max-width: 1180px) { .lib__top--bar { padding-bottom: 6px; } }
+/* On a narrow screen a bar with many areas is one row that slides sideways, so the list starts on the first screen */
+@media (max-width: 860px) {
+  .areabar--many { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .areabar--many::-webkit-scrollbar { display: none; }
+  .areabar--many > * { flex: none; }
+  .areabar--slides { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+  .areabar--slides::after { content: ""; flex: 0 0 26px; }
+  .areabar--slides.is-scrolled { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 40px), transparent); }
+}
 @media (prefers-reduced-motion: no-preference) { .chip { transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease; } }
 
 /* Who offers it, between the title and what it is */

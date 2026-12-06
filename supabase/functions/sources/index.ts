@@ -61,9 +61,14 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').split('/')[0];
 const pause = (ms: number) => new Promise((r) => setTimeout(r, UPSTREAM ? 0 : ms));
 async function ask(url: string, init: RequestInit = {}, ms = 30000): Promise<Response> {
   const r = await fetch(up(url), { ...init, headers: { 'User-Agent': AGENT, Accept: '*/*', ...(init.headers as Record<string, string> ?? {}) }, signal: AbortSignal.timeout(ms) });
-  if (!r.ok) { await r.body?.cancel(); throw new Error(host(url) + ' answered ' + r.status); }
+  if (!r.ok) {
+    const e: any = new Error(host(url) + ' answered ' + r.status);
+    e.at = url.replace(/^https?:\/\/[^/]+/, '').slice(0, 200); e.said = clip(untag(await r.text().catch(() => '')), 200);
+    throw e;
+  }
   return r;
 }
+const saidBy = (e: unknown) => ({ at: (e as any)?.at ?? '', said: (e as any)?.said ?? '' });
 const askText = async (url: string, init?: RequestInit) => await (await ask(url, init)).text();
 const askJSON = async (url: string, init?: RequestInit) => await (await ask(url, { ...init, headers: { Accept: 'application/json', ...(init?.headers as Record<string, string> ?? {}) } })).json();
 
@@ -101,6 +106,7 @@ function clip(s: unknown, n: number): string {
   return (at > n * 0.6 ? cut.slice(0, at) : cut).replace(/[,;:.\s]+$/, '') + '…';
 }
 const formatOf = (v: unknown) => { const f = String(v ?? '').trim().replace(/^[a-z]+\//i, '').replace(/^x-/, ''); return f.length <= 4 ? f.toUpperCase() : f.replace(/^./, (x) => x.toUpperCase()); };
+const licenceOf = (v: unknown) => { const l = String(v ?? '').trim().replace(/-/g, ' '); return /^(other|unknown)?$/i.test(l) ? '' : /^(cc|mit|bsd|gpl|lgpl|agpl|odc|odbl|pddl|mpl|epl|osl|ecl|afl|isc|wtfpl)/i.test(l) ? l.toUpperCase() : l.replace(/^./, (x) => x.toUpperCase()); };
 const web = (u: unknown) => { const s = String(u ?? '').trim(); return /^https?:\/\/[^\s<>"]+$/i.test(s) && s.length <= 600 ? s : ''; };
 function h36(s: string): string {
   let a = 0x811c9dc5, b = 0x01000193;
@@ -145,7 +151,7 @@ export function spanOf(text: string, year: number): [string | null, string | nul
 // 'neurips' and 'aaai'. Used so a source never repeats a conference The Grove or a member already lists.
 const ALIAS: Record<string, string> = { nips: 'neurips', sigkdd: 'kdd', ecmlpkdd: 'ecml' };
 export function stem(name: string): string {
-  const s = String(name ?? '').split(',')[0].toLowerCase().replace(/\b(19|20)\d\d\b/g, ' ').replace(/[-'’ ]\d\d\b/g, ' ').replace(/[^a-z0-9]+/g, '').replace(/^(.*?[a-z])\d\d$/, '$1');
+  const s = String(name ?? '').split(',')[0].replace(/^\s*(?:ACM|IEEE(?:\/CVF)?|USENIX|IACR)[\s/]+(?=\S)/i, '').toLowerCase().replace(/\b(19|20)\d\d\b/g, ' ').replace(/[-'’ ]\d\d\b/g, ' ').replace(/[^a-z0-9]+/g, '').replace(/^(.*?[a-z])\d\d$/, '$1');
   return ALIAS[s] ?? s;
 }
 function yearOf(c: Row): number {
@@ -155,9 +161,12 @@ function yearOf(c: Row): number {
   return s ? 2000 + Number(s[1]) : 0;
 }
 async function listed(notFrom: string[]): Promise<Set<string>> {
-  const rows: Row[] = await rest('GET', 'conferences?select=id,name,start,source&limit=2000') ?? [];
+  const rows: Row[] = await rest('GET', 'conferences?select=id,name,start,source,source_key&limit=2000') ?? [];
   const taken = new Set<string>();
-  rows.filter((c) => !notFrom.includes(c.source ?? '')).forEach((c) => taken.add(stem(c.name) + ':' + yearOf(c)));
+  rows.filter((c) => !notFrom.includes(c.source ?? '')).forEach((c) => {
+    taken.add(stem(c.name) + ':' + yearOf(c));
+    if (c.source && c.source_key) taken.add(stem(c.source_key) + ':' + yearOf(c));   // the name the source itself files it under
+  });
   return taken;
 }
 const CCF_FIELDS: Record<string, string> = {
@@ -240,10 +249,17 @@ async function hf_deadlines(cfg: Row): Promise<Found> {
 
 // ---- Funding calls: UKRI, Grants.gov, the EU portal -----------------------------------------------------------------
 
-const UKRI_LABELS = ['Opportunity status', 'Funders', 'Co-funders', 'Funding type', 'Total fund', 'Maximum award', 'Minimum award', 'Award range', 'Publication date', 'Opening date', 'Closing date'];
+const UKRI_LABELS = ['Opportunity status', 'Funders', 'Co-funders', 'Funding type', 'Total fund', 'Maximum award', 'Minimum award', 'Award range', 'Award', 'Publication date', 'Opening date', 'Closing date'];
 const UKRI_AREAS: [RegExp, string][] = [[/AHRC|Arts and Humanities/i, 'Arts and humanities'], [/BBSRC|Biotechnology/i, 'Biosciences'], [/EPSRC|Engineering and Physical/i, 'Engineering and physical sciences'],
   [/ESRC|Economic and Social/i, 'Social sciences'], [/MRC|Medical Research/i, 'Medicine and health'], [/NERC|Natural Environment/i, 'Environmental science'], [/STFC|Science and Technology Facilities/i, 'Physics and astronomy'],
   [/Innovate UK/i, 'Innovation and business'], [/Research England/i, 'Higher education']];
+// The area of a call: that of the council named first, which leads it. One that three or more councils fund between
+// them, or that UKRI runs itself, is for every field.
+function ukriArea(funders: string): string {
+  const each = funders.split(',').map((f) => (UKRI_AREAS.find((a) => a[0].test(f)) ?? [null, ''])[1]);
+  const lead = each[0] ?? '', all = new Set(each.filter(Boolean));
+  return lead && all.size <= 2 ? lead : 'All fields';
+}
 // The listings on one page of the funding finder. Read from the text of the page, by its labels, so a change to the
 // page's layout does not matter as long as the labels stay.
 export function ukriListings(html: string): Row[] {
@@ -258,10 +274,10 @@ export function ukriListings(html: string): Row[] {
     const text = untag(html.slice(k.at, i + 1 < marks.length ? marks[i + 1].at : k.at + 8000));
     const first = Math.min(...UKRI_LABELS.map((l) => { const at = text.indexOf(l + ':'); return at === -1 ? text.length : at; }));
     if (first === text.length) return null;
-    const funders = label(text, 'Funders'), type = label(text, 'Funding type'), fund = label(text, 'Maximum award') || label(text, 'Award range') || label(text, 'Total fund');
+    const funders = label(text, 'Funders').replace(/\s+,/g, ','), type = label(text, 'Funding type'), fund = label(text, 'Total fund'), fixed = (/(?:^|\s)Award:\s*(£[\d,.]+(?: (?:million|billion))?)/.exec(text) ?? [])[1] ?? '';
     const opens = dayIn(label(text, 'Opening date')), closes = dayIn(label(text, 'Closing date'));
-    const money = label(text, 'Maximum award') ? 'Up to ' + label(text, 'Maximum award') : label(text, 'Award range') ? label(text, 'Award range') : fund ? 'Total fund ' + fund : '';
-    return { kind: /fellowship/i.test(type + ' ' + k.title) ? 'fellowship' : 'grant', area: (UKRI_AREAS.find((a) => a[0].test(funders)) ?? [null, 'All fields'])[1], title: clip(k.title, 300), funder: clip(funders || 'UK Research and Innovation', 200),
+    const money = label(text, 'Maximum award') ? 'Up to ' + label(text, 'Maximum award') : label(text, 'Award range') ? label(text, 'Award range') : fixed ? 'Award ' + fixed : fund ? 'Total fund ' + fund : '';
+    return { kind: /fellowship/i.test(type + ' ' + k.title) ? 'fellowship' : 'grant', area: ukriArea(funders), title: clip(k.title, 300), funder: clip(funders || 'UK Research and Innovation', 200),
       about: clip(text.slice(text.indexOf(k.title) === 0 ? k.title.length : 0, first), 400), detail: clip([money, opens && opens > today() ? 'Opens ' + say(opens) : ''].filter(Boolean).join('. '), 200),
       place: 'United Kingdom', closes, url: 'https://www.ukri.org/opportunity/' + k.slug + '/', source_key: k.slug, status: label(text, 'Opportunity status') };
   }).filter(Boolean) as Row[];
@@ -280,23 +296,29 @@ async function ukri(cfg: Row): Promise<Found> {
   // The listing could not be read: fall back on the feed, which has the newest twenty without their dates.
   const feed = pieces(await askText(cfg.feed ?? 'https://www.ukri.org/opportunity/feed/'), 'item').map((x) => {
     const link = web(untag(tagOf(x, 'link'))), slug = (/\/opportunity\/([a-z0-9-]+)/.exec(link) ?? [])[1], funders = tagsOf(x, 'category').map(untag).join(', ');
-    return slug ? { kind: 'grant', area: (UKRI_AREAS.find((a) => a[0].test(funders)) ?? [null, 'All fields'])[1], title: clip(untag(tagOf(x, 'title')), 300), funder: clip(funders || 'UK Research and Innovation', 200),
+    return slug ? { kind: 'grant', area: ukriArea(funders), title: clip(untag(tagOf(x, 'title')), 300), funder: clip(funders || 'UK Research and Innovation', 200),
       about: clip(untag(tagOf(x, 'description')), 400), detail: '', place: 'United Kingdom', closes: null, url: link, source_key: slug } : null;
   }).filter(Boolean) as Row[];
   return { table: 'opportunities', rows: feed, note: 'read from the feed, which carries no closing dates' };
 }
 
-const US_AREAS: Record<string, string> = { ST: 'Science and technology', ED: 'Education', HU: 'Humanities', HL: 'Medicine and health', AR: 'Arts', ENV: 'Environmental science' };
+const US_AREAS: Record<string, string> = { ST: 'Science and technology', ED: 'Education', HU: 'Arts and humanities', HL: 'Medicine and health', AR: 'Arts and humanities', ENV: 'Environmental science' };
+// An agency files one call under several categories, so the agency says more about the field than the category does.
+const US_AGENCIES: [RegExp, string][] = [[/Health|Disease|Medic|Food and Drug/i, 'Medicine and health'], [/Humanities|Endowment for the Arts|Museum|Librar/i, 'Arts and humanities'],
+  [/Science Foundation|Aeronautics|NASA|Geological|Energy|Standards and Technology|Oceanic|NOAA/i, 'Science and technology'], [/Department of Education|Education Sciences/i, 'Education']];
+// A closing date years away stands for no closing date.
+const farOff = () => new Date(Date.now() + 5 * 365 * 86400000).toISOString().slice(0, 10);
 async function grants_gov(cfg: Row): Promise<Found> {
   const rows: Row[] = [], seen = new Set<string>();
-  for (const code of (cfg.categories ?? ['ST', 'ED', 'HU', 'HL'])) {
+  for (const code of (cfg.categories ?? ['HL', 'HU', 'ED', 'ST'])) {
     const d = await askJSON(cfg.url ?? 'https://api.grants.gov/v1/api/search2', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rows: cfg.rows ?? 25, keyword: '', oppStatuses: 'posted', fundingCategories: code, sortBy: 'openDate|desc' }) });
     for (const o of (d?.data?.oppHits ?? [])) {
-      const id = String(o.id ?? ''), closes = dayIn(String(o.closeDate ?? ''));
+      const id = String(o.id ?? ''), day = dayIn(String(o.closeDate ?? '')), closes = day && day > farOff() ? null : day;
       if (!id || !o.title || seen.has(id) || (closes && closes < today())) continue;
       seen.add(id);
-      rows.push({ kind: 'grant', area: US_AREAS[code] ?? 'All fields', title: clip(decode(String(o.title)), 300), funder: clip(decode(String(o.agencyName ?? o.agency ?? o.agencyCode ?? 'United States government')), 200), about: '',
+      const agency = decode(String(o.agencyName ?? o.agency ?? o.agencyCode ?? 'United States government'));
+      rows.push({ kind: 'grant', area: (US_AGENCIES.find((a) => a[0].test(agency)) ?? [null, US_AREAS[code] ?? 'All fields'])[1], title: clip(decode(String(o.title)), 300), funder: clip(agency, 200), about: '',
         detail: clip([o.number ? 'Number ' + o.number : '', dayIn(String(o.openDate ?? '')) ? 'posted ' + say(dayIn(String(o.openDate))) : ''].filter(Boolean).join(', '), 200), place: 'United States', closes,
         url: 'https://www.grants.gov/search-results-detail/' + encodeURIComponent(id), source_key: id });
     }
@@ -306,23 +328,59 @@ async function grants_gov(cfg: Row): Promise<Found> {
 }
 
 const one = (v: unknown) => String(Array.isArray(v) ? (v[0] ?? '') : (v ?? ''));
+// The calls for proposals that are open or to come: the hundred that close soonest, and beside them the forty calls
+// of cascade funding that do, counted apart so that neither crowds out the other. The portal still lists as open
+// some hundreds of calls whose dates passed long ago, and it cannot be asked to leave them out. So it is asked for
+// the latest closing date first, and read page by page until a page holds nothing that is still to close: every
+// call with a date ahead has then been seen, and the soonest of them are kept. If the portal will not sort that way
+// it is asked newest first, and the choice is made from the first few pages.
 async function eu_portal(cfg: Row): Promise<Found> {
-  const form = new FormData();
-  form.append('query', new Blob([JSON.stringify(cfg.query ?? { bool: { must: [{ terms: { type: ['1', '2', '8'] } }, { terms: { status: ['31094501', '31094502'] } }] } })], { type: 'application/json' }));
-  form.append('languages', new Blob(['["en"]'], { type: 'application/json' }));
-  form.append('sort', new Blob([JSON.stringify({ field: 'startDate', order: 'DESC' })], { type: 'application/json' }));
-  const d = await askJSON((cfg.url ?? 'https://api.tech.ec.europa.eu/search-api/prod/rest/search') + '?apiKey=SEDIA&text=***&pageSize=' + (cfg.rows ?? 80) + '&pageNumber=1', { method: 'POST', body: form });
-  const rows: Row[] = [], seen = new Set<string>();
-  for (const r of (d?.results ?? [])) {
-    const m = r.metadata ?? {}, key = one(m.identifier) || one(r.reference), title = untag(one(m.title) || one(r.title) || one(r.summary)), closes = dayOf(one(m.deadlineDate));
-    if (!key || !title || seen.has(key) || (closes && closes < today())) continue;
-    seen.add(key);
-    const opens = dayOf(one(m.startDate));
-    rows.push({ kind: 'grant', area: 'European Union', title: clip(title, 300), funder: clip(one(m.callTitle) ? 'European Commission: ' + untag(one(m.callTitle)) : 'European Commission', 200), about: clip(untag(one(m.descriptionByte) || one(r.summary)), 400),
-      detail: clip([key, opens && opens > today() ? 'opens ' + say(opens) : ''].filter(Boolean).join(', '), 200), place: 'European Union', closes,
-      url: web(one(r.url)) && /topic-details|opportunities/.test(one(r.url)) ? one(r.url) : 'https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/' + encodeURIComponent(key), source_key: key });
+  const size = cfg.rows ?? 80, keep = cfg.keep ?? 100, base = (cfg.url ?? 'https://api.tech.ec.europa.eu/search-api/prod/rest/search') + '?apiKey=SEDIA&text=***&pageSize=' + size + '&pageNumber=';
+  const page = async (n: number, sort: Row) => {
+    const form = new FormData();
+    form.append('query', new Blob([JSON.stringify(cfg.query ?? { bool: { must: [{ terms: { type: ['1', '2', '8'] } }, { terms: { status: ['31094501', '31094502'] } }] } })], { type: 'application/json' }));
+    form.append('languages', new Blob(['["en"]'], { type: 'application/json' }));
+    form.append('sort', new Blob([JSON.stringify(sort)], { type: 'application/json' }));
+    return await askJSON(base + n, { method: 'POST', body: form });
+  };
+  let sort: Row = cfg.sort ?? { field: 'deadlineDate', order: 'DESC' }, total = 0, looked = 0, inOrder = String(sort.field) === 'deadlineDate' && String(sort.order) === 'DESC', before = '', all = false;
+  const rows: Row[] = [], seen = new Set<string>(), most = cfg.pages ?? (inOrder ? 25 : 5);
+  for (let n = 1; n <= most; n++) {
+    let d: Row;
+    try { d = await page(n, sort); } catch (e) {
+      if (n > 1) break;
+      if (cfg.sort) throw e;
+      console.error(JSON.stringify({ source: 'eu_portal', sort, failed: e instanceof Error ? e.message : String(e), ...saidBy(e) }));
+      sort = { field: 'startDate', order: 'DESC' }; inOrder = false; d = await page(n, sort);
+    }
+    const results: Row[] = d?.results ?? [];
+    total = Number(d?.totalResults) || total; looked += results.length;
+    let ahead = 0;
+    for (const r of results) {
+      const m = r.metadata ?? {}, topic = untag(one(m.title) || one(r.title) || one(r.summary)), call = untag(one(m.callTitle));
+      // A call with several cut-off dates closes, for someone reading today, on the next of them.
+      const dates = (Array.isArray(m.deadlineDate) ? m.deadlineDate : [m.deadlineDate]).map(dayOf).filter(Boolean).sort() as string[], closes = dates.find((x) => x >= today()) ?? null;
+      if (dates.length) { const last = dates[dates.length - 1]; if (before && last > before) inOrder = false; before = last; }   // whether the portal did sort as it was asked
+      if (closes) ahead++;
+      // Cascade funding: a call that a project funded by the Commission holds itself. The portal files it under the
+      // topic that funds the project, so its own name is the name of the call, and several can share one topic.
+      const cascade = one(m.type) === '8' && !!call, key = cascade ? (one(r.reference) || one(m.identifier) + ' ' + call) : (one(m.identifier) || one(r.reference)), title = cascade ? call : topic;
+      if (!key || !title || seen.has(key) || (dates.length && !closes) || /cancell?ed/i.test(one(m.identifier) + ' ' + title)) continue;
+      seen.add(key);
+      const opens = dayOf(one(m.startDate)), later = dates.filter((x) => closes && x > closes).slice(0, 3);
+      rows.push({ kind: 'grant', area: cascade ? 'EU cascade funding' : 'European Union', title: clip(title, 300), funder: clip(cascade ? 'European Commission, cascade funding' + (topic ? ': ' + topic : '') : call ? 'European Commission: ' + call : 'European Commission', 200),
+        about: one(m.descriptionByte) || one(r.summary),   // as it came: only the calls that are kept have theirs made plain, below
+        detail: clip([one(m.identifier), opens && opens > today() ? 'opens ' + say(opens) : '', later.length ? 'later cut-off dates ' + later.map(say).join(' and ') : ''].filter(Boolean).join(', '), 200), place: 'European Union', closes,
+        url: web(one(r.url)) && /topic-details|opportunities/.test(one(r.url)) ? one(r.url) : 'https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/' + encodeURIComponent(one(m.identifier) || key), source_key: key });
+    }
+    if (results.length < size || (inOrder && !ahead)) { all = true; break; }
+    await pause(400);
   }
-  return { table: 'opportunities', rows };
+  rows.sort((x, y) => String(x.closes ?? '9999').localeCompare(String(y.closes ?? '9999')));
+  console.log(JSON.stringify({ source: 'eu_portal', asked: sort, inOrder, all, looked, of: total, usable: rows.length }));
+  const chosen = rows.filter((r) => r.area === 'European Union').slice(0, keep).concat(rows.filter((r) => r.area !== 'European Union').slice(0, cfg.cascade ?? 40));
+  // Said only when calls that close sooner may have been missed: the portal gave no order to stop by, or too many pages.
+  return { table: 'opportunities', rows: chosen.map((r) => ({ ...r, about: clip(untag(r.about), 400) })), note: all || looked >= total ? '' : inOrder ? 'the portal lists more than could be read, so some that close sooner may be missing' : 'the portal would not sort by closing date, so these are the ' + chosen.length + ' that close soonest among the first ' + looked + ' it gave' };
 }
 
 // ---- Positions: jobs.ac.uk --------------------------------------------------------------------------------------
@@ -394,8 +452,8 @@ async function hf_datasets(cfg: Row): Promise<Found> {
     const id = String(d.id ?? ''), tags: string[] = (d.tags ?? []).map(String), pick = (p: string) => (tags.find((t) => t.startsWith(p + ':')) ?? '').slice(p.length + 1);
     if (!/^[\w.-]+(\/[\w.-]+)?$/.test(id) || d.private || d.disabled) continue;
     const n = (v: unknown) => Number(v ?? 0).toLocaleString('en-GB'), year = Number(String(d.createdAt ?? '').slice(0, 4)) || null;
-    rows.push({ kind: 'Dataset', title: clip(id, 300), about: clip(untag(d.description ?? d.cardData?.pretty_name ?? ''), 400), format: clip(formatOf(pick('format')), 120),
-      size: clip(n(d.downloads) + ' downloads, ' + n(d.likes) + ' likes', 120), licence: clip(/^(other|unknown)?$/.test(pick('license')) ? '' : pick('license').toUpperCase().replace(/-/g, ' '), 60), year, url: 'https://huggingface.co/datasets/' + id, source_key: id });
+    rows.push({ kind: 'Dataset', title: clip(id, 300), about: clip(untag(d.description ?? d.cardData?.pretty_name ?? '').replace(/^(Dataset (Card|Description|Summary)( for [^\s]+)?|Overview|Summary|Description)\s*:?\s+(?=[A-Z])/i, ''), 400), format: clip(formatOf(pick('format')), 120),
+      size: clip(n(d.downloads) + ' downloads, ' + n(d.likes) + ' likes', 120), licence: clip(licenceOf(pick('license')), 60), year, url: 'https://huggingface.co/datasets/' + id, source_key: id });
   }
   return { table: 'datasets', rows };
 }
@@ -467,7 +525,7 @@ async function run(id: string, forced: boolean): Promise<Row> {
     return { source: id, done: true, rows: n, note };
   } catch (e) {
     const why = clip(e instanceof Error ? e.message : String(e), 400);
-    console.error(JSON.stringify({ source: id, failed: why }));
+    console.error(JSON.stringify({ source: id, failed: why, ...saidBy(e) }));
     await mark({ note: 'Could not be read: ' + why }).catch(() => {});
     return { source: id, done: false, why };
   }
@@ -475,13 +533,19 @@ async function run(id: string, forced: boolean): Promise<Row> {
 
 // ---- Looking something up for a page -------------------------------------------------------------------------------
 
+const regions = (() => { try { return new Intl.DisplayNames(['en-GB'], { type: 'region' }); } catch (_e) { return null; } })();
+function countryOf(code: unknown): string {
+  const c = String(code ?? '').trim();
+  if (!/^[A-Za-z]{2}$/.test(c)) return clip(c, 60);
+  try { return regions?.of(c.toUpperCase()) ?? c.toUpperCase(); } catch (_e) { return c.toUpperCase(); }
+}
 const kept = new Map<string, { at: number; value: unknown }>();
 let asked: number[] = [];
 function dataciteItem(d: Row): Row {
   const a = d.attributes ?? {}, desc = (a.descriptions ?? []).find((x: Row) => x.descriptionType === 'Abstract') ?? (a.descriptions ?? [])[0] ?? {}, rights = (a.rightsList ?? [])[0] ?? {};
   const doi = String(a.doi ?? d.id ?? ''), people: string[] = (a.creators ?? []).map((c: Row) => c.name).filter(Boolean), type = String(a.types?.resourceTypeGeneral ?? '');
   return { doi, title: clip(untag((a.titles ?? [])[0]?.title ?? ''), 300), about: clip(untag(desc.description ?? ''), 1500), year: Number(a.publicationYear) || null,
-    licence: clip(rights.rightsIdentifier ? String(rights.rightsIdentifier).toUpperCase().replace(/-/g, ' ') : (rights.rights ?? ''), 60), format: clip(formatOf((a.formats ?? [])[0]), 120), size: clip((a.sizes ?? [])[0] ?? '', 120),
+    licence: clip(rights.rightsIdentifier ? licenceOf(rights.rightsIdentifier) : (rights.rights ?? ''), 60), format: clip(formatOf((a.formats ?? [])[0]), 120), size: clip((a.sizes ?? [])[0] ?? '', 120),
     by: clip(people.length > 3 ? people.slice(0, 3).join('; ') + ' and others' : people.join('; '), 200), publisher: clip(typeof a.publisher === 'string' ? a.publisher : (a.publisher?.name ?? ''), 120), type,
     url: doi ? 'https://doi.org/' + doi : web(a.url) };
 }
@@ -496,23 +560,36 @@ async function lookup(what: string, q: string, cfg: Row): Promise<unknown> {
     const d = await askJSON((cfg.url ?? 'https://doaj.org/api/search/journals/') + encodeURIComponent(q) + '?pageSize=10');
     return { total: d.total ?? 0, results: (d.results ?? []).map((r: Row) => {
       const b = r.bibjson ?? {}, apc = b.apc ?? {}, top = (apc.max ?? [])[0], issn = b.eissn ?? b.pissn ?? '';
-      return { title: clip(b.title, 300), publisher: clip(b.publisher?.name ?? '', 200), country: clip(b.publisher?.country ?? '', 60), subjects: (b.subject ?? []).map((s: Row) => clip(s.term, 80)).filter(Boolean).slice(0, 3),
+      return { title: clip(b.title, 300), publisher: clip(b.publisher?.name ?? '', 200), country: countryOf(b.publisher?.country), subjects: (b.subject ?? []).map((s: Row) => clip(s.term, 80)).filter(Boolean).slice(0, 3),
         fees: apc.has_apc === false ? 'No publication fees' : top ? 'Fees up to ' + Number(top.price).toLocaleString('en-GB') + ' ' + (top.currency ?? '') : apc.has_apc ? 'Charges publication fees' : '',
         licence: clip((b.license ?? []).map((l: Row) => l.type).filter(Boolean).join(', '), 60), url: web(b.ref?.journal) || (issn ? 'https://doaj.org/toc/' + issn : ''), doaj: issn ? 'https://doaj.org/toc/' + issn : '' };
     }).filter((x: Row) => x.title) };
   }
   if (what === 'gtr') {
-    const base = cfg.url ?? 'https://gtr.ukri.org/gtr/api', accept = { Accept: 'application/vnd.rcuk.gtr.json-v7' };
-    const orgs = (await askJSON(base + '/organisations?q=' + encodeURIComponent('"' + q + '"') + '&f=org.n&s=10', { headers: accept })).organisation ?? [];
+    const base = cfg.url ?? 'https://gtr.ukri.org/gtr/api', accept = { headers: { Accept: cfg.accept ?? 'application/vnd.rcuk.gtr.json-v7' } }, size = Math.min(100, Math.max(10, Number(cfg.rows) || 100));
+    // Each way of asking is tried in turn, and one that is refused is written to the log with what the service said.
+    const first = async (paths: string[]): Promise<Row> => {
+      let last: unknown = new Error('gtr.ukri.org gave no answer');
+      for (const path of paths) {
+        try { return await askJSON(base + path, accept); } catch (e) { last = e; console.error(JSON.stringify({ find: 'gtr', failed: e instanceof Error ? e.message : String(e), ...saidBy(e) })); }
+      }
+      throw last;
+    };
+    const name = encodeURIComponent(q), found = await first(['/organisations?q=' + encodeURIComponent('"' + q + '"') + '&f=org.n&s=10', '/organisations?q=' + name + '&f=org.n&s=10', '/organisations?q=' + name + '&s=10', '/organisations?q=' + name]);
+    const orgs: Row[] = found.organisation ?? [];
     const org = orgs.find((o: Row) => same(o.name) === same(q)) ?? orgs.find((o: Row) => same(o.name).startsWith(same(q))) ?? orgs.find((o: Row) => same(o.name).includes(same(q))) ?? orgs[0];
-    if (!org) return { results: [] };
-    const d = await askJSON(base + '/organisations/' + encodeURIComponent(org.id) + '/projects?s=' + (cfg.rows ?? 8) + '&sf=pro.sd&so=D', { headers: accept });
-    return { organisation: org.name, total: d.totalSize ?? 0, more: 'https://gtr.ukri.org/organisation/' + encodeURIComponent(org.id), results: (d.project ?? []).map((p: Row) => {
+    if (!org) return { results: [], ...(cfg.shape ? { shape: Object.keys(found) } : {}) };
+    const at = '/organisations/' + encodeURIComponent(org.id) + '/projects', d = await first([at + '?s=' + size + '&sf=pro.sd&so=D', at + '?s=' + size, at]);
+    // The service gives an organisation's projects in no order that helps, so of the hundred it gives, the most
+    // recently started are shown.
+    const projects: Row[] = (d.project ?? []).map((p: Row) => {
       const ref = ((p.identifiers?.identifier ?? [])[0] ?? {}).value ?? '', when = (ms: unknown) => Number(ms) > 0 ? new Date(Number(ms)).toISOString().slice(0, 10) : '';
       const fund = (p.links?.link ?? []).find((l: Row) => l.rel === 'FUND') ?? {};
-      return { title: clip(p.title, 300), funder: clip(p.leadFunder ?? '', 80), status: clip(p.status ?? '', 20), kind: clip(p.grantCategory ?? '', 60), start: when(fund.start), end: when(fund.end),
+      return { title: clip(decode(String(p.title ?? '')), 300), funder: clip(p.leadFunder ?? '', 80), status: clip(p.status ?? '', 20), kind: clip(decode(String(p.grantCategory ?? '')), 60), start: when(fund.start), end: when(fund.end),
         url: ref ? 'https://gtr.ukri.org/projects?ref=' + encodeURIComponent(ref) : 'https://gtr.ukri.org/project/' + encodeURIComponent(p.id ?? '') };
-    }).filter((x: Row) => x.title) };
+    }).filter((x: Row) => x.title).sort((x: Row, y: Row) => String(y.start).localeCompare(String(x.start)));
+    return { organisation: org.name, total: d.totalSize ?? 0, more: 'https://gtr.ukri.org/organisation/' + encodeURIComponent(org.id), ...(cfg.shape ? { shape: [Object.keys(found), Object.keys(org), Object.keys(d), Object.keys((d.project ?? [])[0] ?? {})] } : {}),
+      results: projects.slice(0, cfg.show ?? 8) };
   }
   return null;
 }
@@ -534,7 +611,7 @@ async function find(req: Request, u: URL): Promise<Response> {
     return json(req, 200, value);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    console.error(JSON.stringify({ find: what, failed: why }));
+    console.error(JSON.stringify({ find: what, failed: why, ...saidBy(e) }));
     return json(req, /answered 404/.test(why) ? 404 : 502, { error: /answered 404/.test(why) ? 'Nothing was found for that.' : 'That could not be looked up just now. Try again in a moment.' });
   }
 }
