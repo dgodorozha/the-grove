@@ -8,7 +8,7 @@ The Supabase side was set up on 30 November 2026.
 
 - **The project.** It is called `colloquy`, in the Colloquy organisation, in London (`eu-west-2`): the names they were given before the site became The Grove. No visitor sees either, and both can be changed in Supabase's own settings. Its address is `https://rghvwlupjvbtznqrzpgc.supabase.co`.
 - **The tables and the rules.** `supabase/schema.sql` has been run: 23 tables, with row level security switched on for every one of them.
-- **What The Grove lists itself.** `supabase/seed.sql` has been run: the 8 universities, the 6 conferences and the 9 grants for writers. It adds no invented people, so the hosted site starts with no members.
+- **What The Grove lists itself.** `supabase/seed.sql` has been run: the 8 universities, the 9 grants for writers and, since 6 December 2026, 22 conferences with their deadlines for papers and two journals. On that day the table of conferences gained three columns (`deadline`, `due` and `checked`) and the rule that only The Grove sets the day of checking. It adds no invented people, so the hosted site starts with no members.
 - **Photos.** The storage bucket for the photos across the top of profiles is there, with its rules. So is the function that keeps photos at Cloudinary instead, which waits for a Cloudinary key (see More room for photos, below).
 - **The site.** `js/config.js` says `mode: 'supabase'` and holds the project's address and its publishable key. The publishable key is meant to be public: what anyone may read or change is decided by the rules in `schema.sql`. Never put a secret key (`sb_secret_`) or a `service_role` key in the site.
 - **The repository.** The files were pushed to `dgodorozha/the-grove` on GitHub on 1 December 2026, `js/config.js` among them, as it is.
@@ -151,7 +151,7 @@ As Supabase states it on 30 November 2026:
 
 ## Changing things later
 
-- New universities, conferences or listed grants: edit `js/seed.js`, ask for `supabase/seed.sql` to be written again from it, and run that file in SQL Editor.
+- New universities, conferences, journals or listed grants: edit `js/seed.js`, ask for `supabase/seed.sql` to be written again from it, and run that file in SQL Editor.
 - A new version of `supabase/schema.sql`: paste the whole file into SQL Editor and run it. It can be run any number of times. It removes nothing that members have added, and it puts the rules back as the file has them.
 - Going back to the preview: set `mode: 'local'` in `js/config.js`.
 - A new version of the site: put the changed files in the repository and push. GitHub Pages publishes them a few minutes later.

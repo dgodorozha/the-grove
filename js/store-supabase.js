@@ -65,7 +65,7 @@
     table('channel_messages', { id: 's', channel_id: 's', author_id: 's', body: 's', created_at: 't' }, { parent: ['channel_id', 'channels'], live: true, rows: function (db) { return db.cmessages; }, build: function (db, rows) { db.cmessages = rows; } }),
     table('conversations', { id: 's', a: 's', b: 's' }, { mine: true, live: true, rows: function (db) { return db.conversations; }, build: function (db, rows) { db.conversations = rows; } }),
     table('direct_messages', { id: 's', conversation_id: 's', sender_id: 's', body: 's', created_at: 't', read_at: 't' }, { mine: true, live: true, parent: ['conversation_id', 'conversations'], rows: function (db) { return db.dms; }, build: function (db, rows) { db.dms = rows; } }),
-    table('conferences', { id: 's', name: 's', full: 's', field: 's', start: 'd', end: 'd', place: 's', url: 's', added_by: 'fk' }, { rows: function (db) { return db.conferences; }, build: function (db, rows) { db.conferences = rows; } }),
+    table('conferences', { id: 's', name: 's', full: 's', field: 's', start: 'd', end: 'd', place: 's', url: 's', deadline: 's', due: 'd', checked: 'd', added_by: 'fk' }, { rows: function (db) { return db.conferences; }, build: function (db, rows) { db.conferences = rows; } }),
     pairTable('conference_attendees', 'conference_id', 'profile_id', 'attending', ['conference_id', 'conferences']),
     table('opportunities', { id: 's', kind: 's', area: 's', owner_id: 'fk', title: 's', funder: 's', about: 's', detail: 's', place: 's', closes: 'd', start: 'd', end: 'd', url: 's', checked: 'd', created_at: 't' },
       { ro: ['checked'], rows: function (db) { return db.opps; }, build: function (db, rows) { db.opps = rows; } }),

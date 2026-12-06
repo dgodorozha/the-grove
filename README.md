@@ -14,7 +14,8 @@ A community for academics, researchers and staff. The site is a set of static fi
 - Institutions: pages in each university's own colour, for ETH Zurich, Oxford, Cambridge, Imperial, LSE, UCL, Queen Mary and King's, with a button to add any other university from the Research Organization Registry or by hand
 - Groups and Labs: the same section directly under the universities, with a page for each research group or lab and a button to add one
 - Communities by theme, each with channels
-- Opportunities: one tab with a section each for conferences, publications, grants, hackathons, fellowships and positions. Conferences show who is going and the others who is interested. Post an opportunity opens one form for every kind, and choosing Opportunity in the feed leads to the same form
+- Opportunities: one tab with a section each for conferences, journals, publications, grants, hackathons, fellowships and positions. A conference shows when papers are due and who is going, and the others who is interested. Post an opportunity opens one form for every kind, and choosing Opportunity in the feed leads to the same form
+- Conferences opens with 22 conferences in machine learning and neighbouring fields, each with its days, its place and its deadline for papers, and Journals with two journals that take papers all year
 - A bar in Grants, Hackathons, Fellowships and Positions that selects an area, such as Writing. Grants opens with nine grants and fellowships for writers
 - Data: datasets, benchmarks and corpora that members share, with format, licence, link and who uses them
 - Analytics: figures for a member's own work and for the network, counted from what is on The Grove
@@ -95,11 +96,15 @@ The colours and typefaces are set once, at the top of `css/style.css`.
 
 The grants for writers are not posted by a member. They are the lines that begin `listed(` in `js/seed.js`, each with its title, funder, terms, amount, place, closing date and the address of the funder's page. To add one or correct one, edit those lines, and move the date called `CHECKED` just above them to the day you checked the funder's page. Visitors who already have a saved copy receive the corrected lines the next time they open the site. A grant moves to Closed by itself the day after its closing date.
 
+The conferences are the lines that begin `conf(` in the same file. Each has its short and full name, its field, its first and last day, its place, the address of its site, what the site says about sending in papers, and the last day on which a paper can still be sent in. From the day after that last day the page says Submissions closed, so leave it empty where a second round is still to come or nothing has been announced. The dates, places and deadlines were read from each conference's own site on the day called `CONF_CHECKED`, and the page says so beside each one. Check them again before changing a line, and move the date on when you do. A line that ends in `true` could not be confirmed on the official site, and the page shows no date of checking for it: at the moment that is CoLLAs 2027, whose site cannot be read without a browser. The two journals are the lines that begin `journal(`, with `JOURNALS_CHECKED` as their date.
+
+On the hosted site these lines live in the database. After changing them, write `supabase/seed.sql` again from `js/seed.js` and run it in the project's SQL Editor: it updates what The Grove lists and touches nothing that members have added.
+
 An area is whatever is written in the area of an opportunity. The bar lists every area in use, so a new area appears in it as soon as something is filed under it.
 
 ## Adding a kind of opportunity
 
-The sections of the Opportunities tab are the list called `SECTIONS` at the top of `js/views-library.js`. A new kind, such as prizes or summer schools, is one more line there: its name, its address, the line shown under the heading, and what the form calls whoever offers it. Add `event: true` if it happens on given days, and the form will ask for them.
+The sections of the Opportunities tab are the list called `SECTIONS` at the top of `js/views-library.js`. A new kind, such as prizes or summer schools, is one more line there: its name, its address, the line shown under the heading, and what the form calls whoever offers it. Add `event: true` if it happens on given days, and the form will ask for them. `detail` and `hint` change what the form calls the short line under an entry, as Journals does.
 
 ## Real accounts
 

@@ -747,6 +747,10 @@ p.commentform { margin-top: 12px; }
 
 /* Who offers it, between the title and what it is */
 .item__by { margin-top: 6px; font-weight: 500; }
+/* When papers are due for a conference. It turns grey once the last day has passed. */
+.item__due { margin-top: 8px; max-width: 46em; }
+.item__due b { font-weight: 500; margin-right: 0.35em; }
+.item__due.is-closed { color: var(--grey); }
 .item__by + .item__sub { margin-top: 2px; }
 .item__foot a[data-area] { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .item__foot a[data-area]:hover { color: var(--ink); text-decoration-color: currentColor; }

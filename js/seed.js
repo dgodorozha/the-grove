@@ -1,4 +1,4 @@
-/* Sample profiles and conversations. The institutions and conferences are real;
+/* Sample profiles and conversations. The institutions, conferences and journals are real;
    the researchers, their papers, their groups and labs and everything they say
    are invented. */
 (function () {
@@ -63,14 +63,62 @@
       'The lab runs course assistants on university hardware and studies what students do with them when nobody is watching.',
       ['p_ingrid', 'p_lukas'], 50);
 
-    /* Real conferences, with dates and places taken from each conference's own site in November 2026. */
+    /* Real conferences, listed by The Grove itself and not by a member. The dates, the place and the deadlines of each
+       were read from the conference's own site on the day given in CONF_CHECKED; check them again before changing a
+       line, and move CONF_CHECKED on when you do. deadline is what the page shows beside Submissions. due is the last
+       day on which a paper can still be sent in: once it has passed, the page says that submissions are closed, so
+       leave it empty where a further round is still to come or nothing has been announced. A line that ends in true
+       could not be confirmed on the official site and carries no date of checking. */
+    var CONF_CHECKED = '2026-12-04';
+    function conf(id, name, full, field, start, end, place, url, deadline, due, unconfirmed) {
+      return { id: id, name: name, full: full, field: field, start: start, end: end, place: place, url: url, deadline: deadline, due: due, checked: unconfirmed ? '' : CONF_CHECKED, added_by: '' };
+    }
+    var RLC = 'No separate call for papers. Papers accepted by the Reinforcement Learning Journal by 1 May 2027 can be presented.';
     var conferences = [
-      { id: 'cf_neurips26', name: 'NeurIPS 2026', full: 'Conference on Neural Information Processing Systems', field: 'Machine learning', start: '2026-12-06', end: '2026-12-13', place: 'Sydney, Atlanta and Paris', url: 'https://neurips.cc/Conferences/2026', added_by: '' },
-      { id: 'cf_aaai27', name: 'AAAI-27', full: 'AAAI Conference on Artificial Intelligence', field: 'Artificial intelligence', start: '2027-02-16', end: '2027-02-23', place: 'Montréal, Canada', url: 'https://aaai.org/conference/aaai/aaai-27/', added_by: '' },
-      { id: 'cf_iclr27', name: 'ICLR 2027', full: 'International Conference on Learning Representations', field: 'Machine learning', start: '2027-04-26', end: '2027-04-30', place: '', url: 'https://iclr.cc/Conferences/2027', added_by: '' },
-      { id: 'cf_aistats27', name: 'AISTATS 2027', full: 'International Conference on Artificial Intelligence and Statistics', field: 'Statistics and machine learning', start: '2027-05-03', end: '2027-05-06', place: 'Montréal, Canada', url: 'https://virtual.aistats.org/', added_by: '' },
-      { id: 'cf_icml27', name: 'ICML 2027', full: 'International Conference on Machine Learning', field: 'Machine learning', start: '2027-07-31', end: '2027-08-06', place: 'Rio de Janeiro, Brazil', url: 'https://icml.cc/Conferences/2027', added_by: '' },
-      { id: 'cf_acl27', name: 'ACL 2027', full: 'Annual Meeting of the Association for Computational Linguistics', field: 'Natural language processing', start: '2027-08-17', end: '2027-08-22', place: 'Kyoto, Japan', url: 'https://2027.aclweb.org/', added_by: '' }
+      conf('cf_neurips26', 'NeurIPS 2026', 'Conference on Neural Information Processing Systems', 'Machine learning', '2026-12-06', '2026-12-13', 'Sydney, Atlanta and Paris',
+        'https://neurips.cc/Conferences/2026', 'Abstract 4 May 2026, paper 6 May 2026', '2026-05-06'),
+      conf('cf_ml4h26', 'ML4H 2026', 'Machine Learning for Health Symposium', 'Machine learning for health', '2026-12-06', '2026-12-07', 'Sydney, Australia',
+        'https://ml4h.ahli.cc/', 'Papers 10 September 2026', '2026-09-10'),
+      conf('cf_wacv27', 'WACV 2027', 'IEEE/CVF Winter Conference on Applications of Computer Vision', 'Computer vision', '2027-01-04', '2027-01-08', 'Orlando, United States',
+        'https://wacv.thecvf.com/', 'Round 1 papers 26 June 2026, round 2 papers 28 August 2026', '2026-08-28'),
+      conf('cf_aaai27', 'AAAI-27', 'AAAI Conference on Artificial Intelligence', 'Artificial intelligence', '2027-02-16', '2027-02-23', 'Montréal, Canada',
+        'https://aaai.org/conference/aaai/aaai-27/', 'Abstract 21 July 2026, paper 28 July 2026', '2026-07-28'),
+      conf('cf_iclr27', 'ICLR 2027', 'International Conference on Learning Representations', 'Machine learning', '2027-04-26', '2027-04-30', '',
+        'https://iclr.cc/Conferences/2027', 'Abstract 18 September 2026, paper 25 September 2026', '2026-09-25'),
+      conf('cf_aistats27', 'AISTATS 2027', 'International Conference on Artificial Intelligence and Statistics', 'Statistics and machine learning', '2027-05-03', '2027-05-06', 'Montréal, Canada',
+        'https://virtual.aistats.org/', 'Abstract 29 September 2026, paper 6 October 2026', '2026-10-06'),
+      conf('cf_stoc27', 'STOC 2027', 'ACM Symposium on Theory of Computing', 'Theoretical computer science', '2027-06-06', '2027-06-11', 'Atlanta, United States',
+        'https://acm-stoc.org/stoc2027', 'Papers 2 November 2026', '2026-11-02'),
+      conf('cf_cvpr27', 'CVPR 2027', 'IEEE/CVF Conference on Computer Vision and Pattern Recognition', 'Computer vision', '2027-06-20', '2027-06-24', 'Seattle, United States',
+        'https://cvpr.thecvf.com/Conferences/2027', 'Paper registration 10 November 2026, paper 16 November 2026', '2026-11-16'),
+      conf('cf_chil27', 'CHIL 2027', 'Conference on Health, Inference, and Learning', 'Machine learning for health', '2027-06-28', '2027-06-30', 'Chicago, United States',
+        'https://chil.ahli.cc/', 'Papers 3 February 2027', '2027-02-03'),
+      conf('cf_colt27', 'COLT 2027', 'Annual Conference on Learning Theory', 'Learning theory', '2027-06-28', '2027-07-02', 'Tokyo, Japan',
+        'https://learningtheory.org/colt2027/', 'Papers 29 January 2027', '2027-01-29'),
+      conf('cf_icml27', 'ICML 2027', 'International Conference on Machine Learning', 'Machine learning', '2027-07-31', '2027-08-06', 'Rio de Janeiro, Brazil',
+        'https://icml.cc/Conferences/2027', 'Abstract 14 January 2027, paper 22 January 2027', '2027-01-22'),
+      conf('cf_kdd27', 'KDD 2027', 'ACM SIGKDD Conference on Knowledge Discovery and Data Mining', 'Data mining', '2027-08-01', '2027-08-05', 'San Jose, United States',
+        'https://kdd2027.kdd.org/', 'First cycle: abstract 19 July 2026, paper 26 July 2026. The dates of the second cycle are not yet announced.', ''),
+      conf('cf_rlc27_providence', 'RLC 2027, Providence', 'Reinforcement Learning Conference', 'Reinforcement learning', '2027-08-02', '2027-08-06', 'Brown University, Providence, United States',
+        'https://rl-conference.cc/2027/index.html', RLC, ''),
+      conf('cf_ijcai27', 'IJCAI 2027', 'International Joint Conference on Artificial Intelligence', 'Artificial intelligence', '2027-08-07', '2027-08-13', 'Kyoto, Japan, with a satellite event in Hengqin, China, 15 - 17 August',
+        'https://2027.ijcai.org/', 'Abstract 4 January 2027, paper 11 January 2027', '2027-01-11'),
+      conf('cf_acl27', 'ACL 2027', 'Annual Meeting of the Association for Computational Linguistics', 'Natural language processing', '2027-08-17', '2027-08-22', 'Kyoto, Japan',
+        'https://2027.aclweb.org/', 'ARR submission 4 January 2027. The commitment date is not yet announced.', '2027-01-04'),
+      conf('cf_rlc27_nyborg', 'RLC 2027, Nyborg', 'Reinforcement Learning Conference, held with the European Workshop on Reinforcement Learning', 'Reinforcement learning', '2027-08-22', '2027-08-25', 'Nyborg, Denmark',
+        'https://rl-conference.cc/2027/index.html', RLC, ''),
+      conf('cf_collas27', 'CoLLAs 2027', 'Conference on Lifelong Learning Agents', 'Machine learning', '2027-09-13', '2027-09-16', 'Montréal, Canada',
+        'https://lifelong-ml.cc/', 'Not yet announced.', '', true),
+      conf('cf_iccv27', 'ICCV 2027', 'IEEE/CVF International Conference on Computer Vision', 'Computer vision', '2027-10-02', '2027-10-08', 'Hong Kong',
+        'https://iccv.thecvf.com/', 'Not yet announced.', ''),
+      conf('cf_colm27', 'COLM 2027', 'Conference on Language Modeling', 'Natural language processing', '', '', '',
+        'https://colmweb.org/', 'Not yet announced. For 2026: abstract 26 March, paper 31 March.', ''),
+      conf('cf_eccv28', 'ECCV 2028', 'European Conference on Computer Vision', 'Computer vision', '', '', '',
+        'https://eccv.ecva.net/', 'Not yet announced. The conference is held every two years. For 2026: paper 5 March.', ''),
+      conf('cf_emnlp27', 'EMNLP 2027', 'Conference on Empirical Methods in Natural Language Processing', 'Natural language processing', '', '', 'Mexico or Central America, early November 2027 (both tentative)',
+        '', 'Not yet announced. For 2026: ARR submission 25 May, commitment 2 August.', ''),
+      conf('cf_neurips27', 'NeurIPS 2027', 'Conference on Neural Information Processing Systems', 'Machine learning', '', '', 'Europe, city to be announced',
+        'https://neurips.cc/Conferences/FutureMeetings', 'Not yet announced. For 2026: abstract 4 May, paper 6 May.', '')
     ];
 
     function person(id, name, title, inst, fields, bio, m, joined) {
@@ -221,6 +269,19 @@
     listed('o_moody', 'Moody Research Grants', 'LBJ Foundation',
       'Towards travel and living costs for research at the LBJ Presidential Library. This round is for research between June and December.',
       '$600 to $3,000', 'Austin, United States', '2027-03-15', 'https://www.lbjlibrary.org/foundation/grants/moody-research-grant');
+
+    /* Journals that take papers all year. Real, and listed by The Grove like the grants above: how each takes
+       submissions was read from the journal's own site on the day given in JOURNALS_CHECKED. */
+    var JOURNALS_CHECKED = '2026-12-04';
+    function journal(id, title, about, detail, url) {
+      opps.push({ id: id, kind: 'journal', area: 'Machine learning', owner_id: '', title: title, funder: '', about: about, detail: detail, place: '', closes: '', start: '', end: '', url: url, checked: JOURNALS_CHECKED, created_at: JOURNALS_CHECKED + 'T12:00:00.000Z' });
+    }
+    journal('o_tmlr', 'Transactions on Machine Learning Research (TMLR)',
+      'A journal of machine learning research with a rolling submission process and a shortened review period. Papers are sent in through OpenReview. It takes a break each December.',
+      'Rolling submissions', 'https://jmlr.org/tmlr/index.html');
+    journal('o_jmlr', 'Journal of Machine Learning Research (JMLR)',
+      'Papers on the theory and methods of machine learning. Submissions go through the journal\u2019s own system and no deadline is set. There are no publication fees, and every paper is free to read.',
+      'Rolling submissions, no fees', 'https://www.jmlr.org/author-info.html');
 
     var follows = [
       ['p_sofia', 'p_amara'], ['p_sofia', 'p_mei'], ['p_sofia', 'p_elena'], ['p_sofia', 'p_aisha'], ['p_sofia', 'p_lukas'],

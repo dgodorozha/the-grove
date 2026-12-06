@@ -38,6 +38,11 @@
     var listed = {};
     fresh.opps.forEach(function (x) { if (!x.owner_id) listed[x.id] = x; });
     d.opps = d.opps.filter(function (x) { return x.owner_id || !listed[x.id]; }).concat(Object.keys(listed).map(function (k) { return listed[k]; }));
+    /* The same for the conferences that The Grove lists: a new one, or a corrected deadline, reaches saved copies.
+       One that a visitor added stays, and so does who said they are going. */
+    var ours = {};
+    fresh.conferences.forEach(function (c) { ours[c.id] = c; });
+    d.conferences = fresh.conferences.concat((d.conferences || []).filter(function (c) { return c.added_by && !ours[c.id]; }));
     return d;
   }
   /* Hosted mode: a change is sent to the database when it is saved, and whatever is answered next waits
@@ -574,6 +579,8 @@
         v.amGoing = !!m && has(db.attending, c.id, m.id);
         v.past = !!last && last < today;
         v.mine = !!m && c.added_by === m.id;
+        /* Submissions are closed from the day after the last day a paper could be sent in. */
+        v.closed = !!c.due && c.due < today;
         return v;
       }).filter(function (c) { return opts.when === 'past' ? c.past : !c.past; });
       list.sort(function (a, b) {
@@ -593,7 +600,7 @@
       if (!name) return Promise.reject(new Error('Give the conference a name.'));
       if (d.start && d.end && d.end < d.start) return Promise.reject(new Error('The end date is before the start date.'));
       var c = { id: CQ.uid('cf'), name: name, full: String(d.full || '').trim(), field: tidyArea(d.field), start: d.start || '', end: d.end || d.start || '',
-        place: String(d.place || '').trim(), url: d.url || '', added_by: m.id };
+        place: String(d.place || '').trim(), url: d.url || '', deadline: '', due: d.due || '', checked: '', added_by: m.id };
       db.conferences.push(c); db.attending.push([c.id, m.id]); save();
       return ok(c.id);
     },

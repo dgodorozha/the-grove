@@ -1,4 +1,4 @@
-/* Opportunities (conferences, publications, grants, hackathons, fellowships and positions, in one tab)
+/* Opportunities (conferences, journals, publications, grants, hackathons, fellowships and positions, in one tab)
    and the data that members share. */
 (function () {
   'use strict';
@@ -8,9 +8,11 @@
   /* The sections of the Opportunities tab. Conferences and Publications keep their own lists;
      the others share one. To add a kind (prizes, summer schools), add a line here: kind is the word
      it is stored under, by is what the form calls whoever offers it, and event: true is for a kind
-     that happens on given days, so the form asks for them. */
+     that happens on given days, so the form asks for them. detail and hint are what the form calls
+     the short line under an entry, where "Amount or length" would not suit. */
   var SECTIONS = [
-    { key: 'conferences', label: 'Conferences', one: 'conference', href: '#/conferences', line: 'Where the field meets, and who from The Grove will be there' },
+    { key: 'conferences', label: 'Conferences', one: 'conference', href: '#/conferences', line: 'Where the field meets, when papers are due, and who from The Grove will be there' },
+    { key: 'journals', kind: 'journal', label: 'Journals', one: 'journal', by: 'Publisher', href: '#/opportunities/journals', line: 'Journals to send work to, and how each takes papers', detail: 'How it takes papers', hint: 'Rolling submissions, or a special issue' },
     { key: 'publications', label: 'Publications', one: 'publication', href: '#/publications', line: 'Papers from the profiles of people on The Grove' },
     { key: 'grants', kind: 'grant', label: 'Grants', one: 'grant', by: 'Funder', href: '#/opportunities/grants', line: 'Funding to apply for, soonest deadline first' },
     { key: 'hackathons', kind: 'hackathon', label: 'Hackathons', one: 'hackathon', by: 'Organiser', href: '#/opportunities/hackathons', line: 'Sprints and challenges to take part in', event: true },
@@ -77,9 +79,14 @@
   /* Conferences ---------------------------------------------------------------------- */
   function confItem(c) {
     var going = c.going ? CQ.num(c.going) + ' going from The Grove' : 'Nobody from The Grove yet';
+    /* What the conference says about sending in papers. Where a member gave only a day, the day is shown. */
+    var due = c.deadline || (c.due ? CQ.dateRange(c.due) : '');
+    var subs = due ? '<p class="item__due' + (c.closed ? ' is-closed' : '') + '"><b>' + (c.closed ? 'Submissions closed' : 'Submissions') + '</b> ' + esc(due) + '</p>' : '';
+    /* One with no member's name on it was entered by The Grove from the conference's own site, on the day it says. */
+    var from = c.added_by ? '' : '<span>Listed by The Grove' + (c.checked ? ', checked ' + esc(CQ.dateRange(c.checked)) : '') + '</span>';
     return '<article class="item" data-conf="' + esc(c.id) + '"><div class="item__meta"><b>' + esc(CQ.dateRange(c.start, c.end)) + '</b><span>' + esc(c.place || 'Place to be announced') + '</span></div>' +
-      '<div class="item__main"><h2>' + esc(c.name) + '</h2>' + (c.full ? '<p class="item__sub">' + esc(c.full) + '</p>' : '') +
-      '<p class="item__foot">' + (c.field ? '<span>' + esc(c.field) + '</span>' : '') +
+      '<div class="item__main"><h2>' + esc(c.name) + '</h2>' + (c.full ? '<p class="item__sub">' + esc(c.full) + '</p>' : '') + subs +
+      '<p class="item__foot">' + (c.field ? '<span>' + esc(c.field) + '</span>' : '') + from +
         (c.url ? '<a class="arrow" href="' + esc(c.url) + '" target="_blank" rel="noopener">Conference website</a>' : '') +
         '<span data-going>' + going + '</span>' +
         (c.past ? '' : '<button class="textbtn" type="button" data-act="conf-going" data-id="' + esc(c.id) + '" aria-pressed="' + c.amGoing + '">' + (c.amGoing ? 'You are going' : 'I am going') + '</button>') +
@@ -178,7 +185,8 @@
     var need = ' required autocomplete="off"', area = text('area', 'Area', 'Writing, statistics, law', ' list="opp-areas" autocomplete="off"');
     if (key === 'conferences') {
       out = row(text('title', 'Short name', 'ICAIF 2027', need), area) + text('full', 'Full name (optional)', 'International Conference on AI in Finance') +
-        row(date('start', 'First day'), date('end', 'Last day')) + row(text('place', 'Place', 'City, country'), text('url', 'Website', 'https://'));
+        row(date('start', 'First day'), date('end', 'Last day')) + row(text('place', 'Place', 'City, country'), text('url', 'Website', 'https://')) +
+        row(date('due', 'Last day to send in a paper (optional)'), '<div></div>');
       note = 'Leave the dates or the place empty if they have not been announced.';
     } else if (key === 'publications') {
       if (!v.year) v.year = String(new Date().getFullYear());
@@ -188,7 +196,7 @@
     } else {
       out = text('title', 'Title', '', need) + row(text('funder', s.by), area) +
         '<label class="field"><span>What it is</span><textarea class="textarea" name="about" rows="2" placeholder="Who it is for and what it offers">' + val('about') + '</textarea></label>' +
-        row(text('detail', 'Amount or length', 'Up to £5,000, or two years'), date('closes', s.event ? 'Apply by' : 'Closing date')) +
+        row(text('detail', s.detail || 'Amount or length', s.hint || 'Up to £5,000, or two years'), date('closes', s.event ? 'Apply by' : 'Closing date')) +
         (s.event ? row(date('start', 'First day'), date('end', 'Last day')) : '') +
         row(text('place', 'Place', 'City, country, or online'), text('url', 'Link', 'https://'));
     }
@@ -225,7 +233,7 @@
     function done(href, over) { CQ.closeModal(); CQ.go(href); CQ.toast(over ? 'Posted under ' + over + ', as its dates have passed' : 'Posted under ' + s.label); }
     var job;
     if (key === 'conferences') {
-      job = CQ.store.addConference({ name: val('title'), full: val('full'), field: val('area'), start: val('start'), end: val('end'), place: val('place'), url: url }).then(function (id) {
+      job = CQ.store.addConference({ name: val('title'), full: val('full'), field: val('area'), start: val('start'), end: val('end'), place: val('place'), url: url, due: val('due') }).then(function (id) {
         return CQ.store.conferences({ when: 'past' }).then(function (past) { var over = past.some(function (c) { return c.id === id; }); done('#/conferences' + (over ? '/past' : ''), over ? 'Past' : ''); });
       });
     } else if (key === 'publications') {

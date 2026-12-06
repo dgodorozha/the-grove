@@ -183,8 +183,17 @@ create table if not exists public.conferences (
   "end"    date,
   place    text not null default '' check (char_length(place) <= 200),
   url      text not null default '' check (char_length(url) <= 600),
-  added_by text references public.profiles (id) on delete set null
+  added_by text references public.profiles (id) on delete set null,
+  deadline text not null default '' check (char_length(deadline) <= 300),
+  due      date,
+  checked  date
 );
+-- A project set up before conferences had deadlines: the three columns are added where they are missing.
+-- deadline is what the conference says about sending in papers, due the last day a paper can be sent in,
+-- and checked the day The Grove read both on the conference's own site (never set by a member).
+alter table public.conferences add column if not exists deadline text not null default '' check (char_length(deadline) <= 300);
+alter table public.conferences add column if not exists due date;
+alter table public.conferences add column if not exists checked date;
 create table if not exists public.conference_attendees (
   conference_id text not null references public.conferences (id) on delete cascade,
   profile_id    text not null references public.profiles (id) on delete cascade,
@@ -395,7 +404,7 @@ declare
     ['direct_messages', 'Only the two people in it can read a message', 'select', 'private.in_conversation(conversation_id)', ''],
     ['direct_messages', 'A member sends as themselves, in their own conversation', 'insert', '', 'sender_id = (select private.me()) and private.in_conversation(conversation_id) and read_at is null'],
     ['direct_messages', 'The person a message was sent to marks it as read', 'update', 'private.in_conversation(conversation_id) and sender_id <> (select private.me())', 'private.in_conversation(conversation_id) and sender_id <> (select private.me())'],
-    ['conferences', 'A member adds a conference', 'insert', '', 'added_by = (select private.me())'],
+    ['conferences', 'A member adds a conference', 'insert', '', 'added_by = (select private.me()) and checked is null'],
     ['conferences', 'Whoever added a conference removes it', 'delete', 'added_by = (select private.me())', ''],
     ['conference_attendees', 'A member says they are going', 'insert', '', 'profile_id = (select private.me())'],
     ['conference_attendees', 'A member says they are not going', 'delete', 'profile_id = (select private.me())', ''],
