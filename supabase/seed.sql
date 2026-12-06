@@ -61,6 +61,13 @@ on conflict (id) do update set "kind" = excluded."kind", "area" = excluded."area
 -- switched off; to change that later, set enabled in the table itself
 insert into public.sources ("id", "name", "url", "credit", "fills", "enabled") values
   ('ccf_deadlines', 'CCF Deadlines', 'https://ccfddl.com/', 'Dates and deadlines of computer science conferences, from the open list kept by the contributors to CCF Deadlines (MIT licence).', 'conferences', true),
+  ('inspire', 'INSPIRE', 'https://inspirehep.net/conferences', 'Conferences in high energy physics and the fields around it, from INSPIRE, whose records are in the public domain (CC0).', 'conferences', true),
+  ('mathmeetings', 'MathMeetings.net', 'https://mathmeetings.net/', 'Research mathematics conferences, workshops and schools, from the list that mathematicians keep at MathMeetings.net.', 'conferences', true),
+  ('philevents', 'PhilEvents', 'https://philevents.org/', 'Philosophy conferences from PhilEvents, a service of the PhilPapers Foundation. Each one links to its page there.', 'conferences', true),
+  ('econbiz', 'EconBiz', 'https://www.econbiz.de/', 'Conferences in economics and business studies, from the event calendar of EconBiz, kept by the ZBW Leibniz Information Centre for Economics.', 'conferences', true),
+  ('iupac', 'IUPAC', 'https://iupac.org/events/', 'Chemistry conferences endorsed by the International Union of Pure and Applied Chemistry, from its calendar.', 'conferences', true),
+  ('egu', 'European Geosciences Union', 'https://www.egu.eu/meetings/calendar/', 'Meetings in the Earth, planetary and space sciences, from the calendar of the European Geosciences Union.', 'conferences', true),
+  ('databio', 'Databio conference list', 'https://conferences.databio.org/', 'Computational biology conferences and their deadlines, from the open list kept by the Databio lab (MIT licence).', 'conferences', true),
   ('hf_deadlines', 'Hugging Face AI Deadlines', 'https://huggingface.co/spaces/huggingface/ai-deadlines', 'Dates and deadlines of machine learning conferences, from the open list kept by Hugging Face and its contributors (MIT licence).', 'conferences', true),
   ('ukri', 'UKRI Funding Finder', 'https://www.ukri.org/opportunity/', 'Funding opportunities from UK Research and Innovation, used under the licence CC BY-NC-SA 4.0.', 'opportunities', true),
   ('grants_gov', 'Grants.gov', 'https://www.grants.gov/', 'Funding opportunities from Grants.gov, where the government of the United States lists its grants.', 'opportunities', true),

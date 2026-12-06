@@ -159,6 +159,15 @@
   function byNewest(a, b) { return a.created_at < b.created_at ? 1 : -1; }
   function byOldest(a, b) { return a.created_at > b.created_at ? 1 : -1; }
   function slug(s) { return norm(s).replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'x'; }
+  /* The field of a conference is a discipline, or 'Discipline: Area'. One written before disciplines were kept, or
+     typed by a member, is placed by its words: anything about computing is an area of computer science. */
+  var COMPUTING = /comput|machine learning|artificial intelligence|data mining|database|software|network|security|graphics|multimedia|robot|reinforcement learning|learning theory|natural language|information retrieval|speech|signal processing|data science/i;
+  function fieldOf(field) {
+    var f = String(field || '').trim(), m = /^([^:]{2,40}):\s+(.+)$/.exec(f);
+    if (m) return [m[1], m[2]];
+    if (f && !/^computer science$/i.test(f) && COMPUTING.test(f)) return ['Computer science', f];
+    return [f, ''];
+  }
 
   var store = {
     mode: (window.COLLOQUY_CONFIG || {}).mode === 'supabase' ? 'supabase' : 'local',
@@ -590,7 +599,9 @@
         v.mine = !!m && c.added_by === m.id;
         /* Submissions are closed from the day after the last day a paper could be sent in. */
         v.closed = !!c.due && c.due < today;
-        v.from = fromOf(c); v.area = c.field || ''; v.areaSlug = CQ.slug(c.field);
+        /* Where it is filed: a discipline, and where the field names one, an area within it. */
+        var at = fieldOf(c.field);
+        v.from = fromOf(c); v.disc = at[0]; v.discSlug = CQ.slug(at[0]); v.area = at[1]; v.areaSlug = CQ.slug(at[1]);
         return v;
       }).filter(function (c) { return opts.when === 'past' ? c.past : !c.past; });
       list.sort(function (a, b) {
@@ -599,16 +610,23 @@
       });
       return ok(list);
     },
-    /* The areas that conferences are filed under, for the bar: each with how many it holds. */
+    /* The disciplines that conferences are filed under, for the bar: each with how many it holds, and the areas
+       within it with how many each holds. */
     conferenceAreas: function (opts) {
       return store.conferences(opts).then(function (list) {
         var by = {}, out = [];
+        function most(a, b) { return b.count - a.count || a.name.localeCompare(b.name); }
         list.forEach(function (c) {
+          if (!c.discSlug) return;
+          var d = by[c.discSlug];
+          if (!d) out.push(d = by[c.discSlug] = { name: c.disc, slug: c.discSlug, count: 0, areas: [], within: {} });
+          d.count++;
           if (!c.areaSlug) return;
-          if (!by[c.areaSlug]) out.push(by[c.areaSlug] = { name: c.area, slug: c.areaSlug, count: 0 });
-          by[c.areaSlug].count++;
+          if (!d.within[c.areaSlug]) d.areas.push(d.within[c.areaSlug] = { name: c.area, slug: c.areaSlug, count: 0 });
+          d.within[c.areaSlug].count++;
         });
-        out.sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+        out.forEach(function (d) { d.areas.sort(most); delete d.within; });
+        out.sort(most);
         return out;
       });
     },

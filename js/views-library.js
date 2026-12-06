@@ -114,7 +114,7 @@
   CQ.inputs['pub-q'] = CQ.debounce(function (el) { PQ = el.value; pubList().then(function (html) { var b = document.getElementById('pub-list'); if (b) b.innerHTML = html; }); }, 160);
 
   /* Conferences ---------------------------------------------------------------------- */
-  function confItem(c, base, area) {
+  function confItem(c, base, disc, sub) {
     var going = c.going ? CQ.num(c.going) + ' going from The Grove' : 'Nobody from The Grove yet';
     /* What the conference says about sending in papers. Where a member gave only a day, the day is shown. */
     var due = c.deadline || (c.due ? CQ.dateRange(c.due) : '');
@@ -123,7 +123,9 @@
     var from = c.added_by ? '' : c.from ? '<span>' + fromSource(c.from) + ', not checked by The Grove</span>' : '<span>Listed by The Grove' + (c.checked ? ', checked ' + esc(CQ.dateRange(c.checked)) : '') + '</span>';
     return '<article class="item" data-conf="' + esc(c.id) + '"><div class="item__meta"><b>' + esc(CQ.dateRange(c.start, c.end)) + '</b><span>' + esc(c.place || 'Place to be announced') + '</span></div>' +
       '<div class="item__main"><h2>' + esc(c.name) + '</h2>' + (c.full ? '<p class="item__sub">' + esc(c.full) + '</p>' : '') + subs +
-      '<p class="item__foot">' + (c.areaSlug && c.areaSlug !== area ? '<a href="' + base + '/in/' + encodeURIComponent(c.areaSlug) + '" data-area>' + esc(c.field) + '</a>' : '') + from +
+      /* Where it is filed, as a way to the others filed there: the area if it has one, or else the discipline. */
+      '<p class="item__foot">' + (c.areaSlug ? (c.discSlug === disc && c.areaSlug === sub ? '' : '<a href="' + base + '/in/' + encodeURIComponent(c.discSlug) + '/' + encodeURIComponent(c.areaSlug) + '" data-area>' + esc(c.area) + '</a>') :
+        c.discSlug && c.discSlug !== disc ? '<a href="' + base + '/in/' + encodeURIComponent(c.discSlug) + '" data-area>' + esc(c.disc) + '</a>' : '') + from +
         (c.url ? '<a class="arrow" href="' + esc(c.url) + '" target="_blank" rel="noopener">Conference website</a>' : '') +
         '<span data-going>' + going + '</span>' +
         (c.past ? '' : '<button class="textbtn" type="button" data-act="conf-going" data-id="' + esc(c.id) + '" aria-pressed="' + c.amGoing + '">' + (c.amGoing ? 'You are going' : 'I am going') + '</button>') +
@@ -134,16 +136,28 @@
     nav: 'opportunities',
     mount: showCurrent,
     render: function (p) {
-      var when = p.when === 'past' ? 'past' : 'upcoming', area = CQ.slug(p.area), base = '#/conferences' + (when === 'past' ? '/past' : '');
+      var when = p.when === 'past' ? 'past' : 'upcoming', disc = CQ.slug(p.area), sub = CQ.slug(p.sub), base = '#/conferences' + (when === 'past' ? '/past' : '');
       return Promise.all([CQ.store.conferences({ when: when }), CQ.store.opportunityCounts(), CQ.store.conferenceAreas({ when: when }), CQ.store.sources('conferences'), CQ.store.conferenceAreas({ when: when === 'past' ? 'upcoming' : 'past' })]).then(function (r) {
-        var all = r[0], areas = r[2], list = area ? all.filter(function (c) { return c.areaSlug === area; }) : all;
-        /* An area chosen under Upcoming stays chosen under Past, even when nothing there has been held yet. */
-        var chosen = area ? (areas.concat(r[4]).filter(function (a) { return a.slug === area; })[0] || { name: p.area, slug: area }) : null;
-        if (chosen && !areas.some(function (a) { return a.slug === area; })) areas = areas.concat([{ name: chosen.name, slug: area, count: 0 }]);
-        function link(k, label) { return '<a href="#/conferences' + (k === 'past' ? '/past' : '') + (area ? '/in/' + encodeURIComponent(area) : '') + '" aria-current="' + (when === k) + '">' + label + '</a>'; }
-        var tabs = link('upcoming', 'Upcoming') + link('past', 'Past'), bar = areas.length > 1 ? areaBar(base, areas, area, all.length) : '';
-        var body = list.length ? part('conferences/' + when + '/' + area, list.map(function (c) { return confItem(c, base, area); })) :
-          chosen ? '<div class="empty lib__empty"><b>No ' + (when === 'past' ? 'past' : 'upcoming') + ' conferences in ' + esc(chosen.name) + '</b><p>The other areas may have something.</p><a class="btn btn--line" href="' + base + '">Show all areas</a></div>' :
+        var all = r[0], discs = r[2], known = discs.concat(r[4]);
+        function named(listOf, slug) { return listOf.filter(function (x) { return x.slug === slug; })[0]; }
+        /* An address from before there were disciplines names an area alone: it is found under its discipline. */
+        if (disc && !sub && !named(known, disc)) { var home = known.filter(function (d) { return named(d.areas, disc); })[0]; if (home) { sub = disc; disc = home.slug; } }
+        var list = !disc ? all : all.filter(function (c) { return c.discSlug === disc && (!sub || c.areaSlug === sub); });
+        /* What was chosen under Upcoming stays chosen under Past, even when nothing there has been held yet. */
+        var chosen = disc ? (named(discs, disc) || named(known, disc) || { name: p.area, slug: disc, count: 0, areas: [] }) : null;
+        if (chosen && !named(discs, disc)) discs = discs.concat([{ name: chosen.name, slug: disc, count: 0, areas: [] }]);
+        var within = chosen ? chosen.areas : [], inner = sub ? (named(within, sub) || named((named(known.slice().reverse(), disc) || chosen).areas, sub) || { name: p.sub || sub, slug: sub, count: 0 }) : null;
+        if (inner && !named(within, sub)) within = within.concat([{ name: inner.name, slug: sub, count: 0 }]);
+        var where = inner ? inner.name : chosen ? chosen.name : '', back = inner ? base + '/in/' + encodeURIComponent(disc) : base;
+        function link(k, label) { return '<a href="#/conferences' + (k === 'past' ? '/past' : '') + (disc ? '/in/' + encodeURIComponent(disc) + (sub ? '/' + encodeURIComponent(sub) : '') : '') + '" aria-current="' + (when === k) + '">' + label + '</a>'; }
+        var tabs = link('upcoming', 'Upcoming') + link('past', 'Past');
+        /* Disciplines first, and under the chosen one the areas within it. Where every conference is of one
+           discipline, its areas are the only row. */
+        var only = !chosen && discs.length === 1 ? discs[0] : null, shown = chosen || only, inside = chosen ? within : only ? only.areas : [];
+        var bar = (discs.length > 1 ? areaBar(base, discs, disc, all.length) : '') +
+          (shown && inside.length > 1 ? areaBar(base + '/in/' + encodeURIComponent(shown.slug), inside, sub, shown.count, { label: shown.name, all: 'All', path: '/', sub: discs.length > 1 }) : '');
+        var body = list.length ? part('conferences/' + when + '/' + disc + '/' + sub, list.map(function (c) { return confItem(c, base, disc, sub); })) :
+          chosen ? '<div class="empty lib__empty"><b>No ' + (when === 'past' ? 'past' : 'upcoming') + ' conferences in ' + esc(where) + '</b><p>The other areas may have something.</p><a class="btn btn--line" href="' + back + '">' + (inner ? 'Show all of ' + esc(chosen.name) : 'Show all areas') + '</a></div>' :
           '<div class="empty lib__empty"><b>' + (when === 'past' ? 'No past conferences listed' : 'No upcoming conferences listed') + '</b><p>Post one so that others can see who is going.</p>' + postBtn('conferences', 'Post a conference') + '</div>';
         return libraryHead('conferences', r[1]) +
           '<div class="lib"><div class="lib__top' + (bar ? ' lib__top--bar' : ' lib__top--bare') + '"><nav class="sidenav" aria-label="When">' + tabs + '</nav><div>' + bar + '</div></div>' +
@@ -179,10 +193,11 @@
       '</p></div></article>';
   }
   /* The bar that selects an area: everything first, then each area with how many it holds. */
-  function areaBar(base, areas, current, total) {
+  function areaBar(base, areas, current, total, o) {
+    o = o || { label: 'Area', all: 'All areas', path: '/in/' };   /* or, for the areas within one discipline: its name, All, and one step further down the address */
     function chip(href, label, n, on) { return '<a class="chip" href="' + href + '" aria-current="' + on + '">' + esc(label) + '<span class="n">' + CQ.num(n) + '</span></a>'; }
-    return '<nav class="areabar' + (areas.length > 6 ? ' areabar--many' : '') + '" aria-label="Area"><span class="areabar__label">Area</span>' + chip(base, 'All areas', total, !current) +
-      areas.map(function (a) { return chip(base + '/in/' + encodeURIComponent(a.slug), a.name, a.count, a.slug === current); }).join('') + '</nav>';
+    return '<nav class="areabar' + (areas.length > 6 ? ' areabar--many' : '') + (o.sub ? ' areabar--within' : '') + '" aria-label="' + esc(o.path === '/' ? 'Area within ' + o.label : 'Area') + '"><span class="areabar__label">' + esc(o.label) + '</span>' + chip(base, o.all, total, !current) +
+      areas.map(function (a) { return chip(base + o.path + encodeURIComponent(a.slug), a.name, a.count, a.slug === current); }).join('') + '</nav>';
   }
   CQ.views.opportunities = {
     nav: 'opportunities',

@@ -117,7 +117,7 @@ const SHORT: Record<string, string> = { ccf_deadlines: 'ccf', hf_deadlines: 'hfd
 // The id of a row that came from a source: the same every time, so a second reading updates the row it made before.
 function rid(source: string, key: string): string {
   const s = key.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-  return 'x_' + SHORT[source] + '_' + (s && s.length <= 40 ? s : h36(key));
+  return 'x_' + (SHORT[source] ?? source.replace(/[^a-z0-9]/g, '').slice(0, 8)) + '_' + (s && s.length <= 40 ? s : h36(key));
 }
 // RSS and Atom, read as text: the feeds here are simple, and nothing in the runtime parses XML.
 const pieces = (xml: string, name: string) => xml.split(new RegExp('<' + name + '(?=[\\s>])', 'i')).slice(1).map((s) => s.split(new RegExp('</' + name + '>', 'i'))[0]);
@@ -496,19 +496,199 @@ async function openalex(cfg: Row): Promise<Found> {
   return { table: '', rows: [], count: read, note: read + ' members read, ' + updated + ' publications updated, ' + added + ' added' + (retracted ? ', ' + retracted + ' newly marked as retracted' : '') };
 }
 
+// ---- Conference lists of other fields, each read as its row in public.sources says ------------------------------
+//
+// A list is JSON, a calendar file, a feed or CSV. What to take from each one is written down once, below, and any
+// word in the row's config replaces the same word here: a list that moves or changes shape is put right in the
+// database, and a new list needs no change to this file. A row with fills 'conferences' and a config such as
+// {"kind": "ical", "url": "https://example.org/meetings.ics", "field": "Linguistics"} is enough.
+//
+//   kind    json, ical, rss or csv            url     the address; {page}, {today} and {to} are filled in
+//   urls    several addresses, each a string or {"url": .., "sub": "area"}
+//   list    where the entries are in JSON     map     where each part of an entry is: a path such as a.b.0.c, a
+//                                                     column number, a tag, a calendar property; a|b is a or else b
+//   field   the discipline; map.sub gives an area within it, renamed by subs; areas places an entry by its words
+//   only    {"at": .., "match": ".."} keeps the entries that match; skip leaves out names that match
+//   keep    how many, soonest first (200)     longest how many days a meeting may last (21)
+
+const TOPICS: [number, string][] = [[576, 'Epistemology'], [577, 'Metaphysics'], [639, 'Metaphysics and epistemology'], [578, 'Philosophy of mind'], [574, 'Philosophy of language'], [634, 'Logic'],
+  [637, 'Philosophy of science'], [632, 'Philosophy of science'], [595, 'Philosophy of social science'], [599, 'Philosophy of cognitive science'], [635, 'Philosophy of computing and information'],
+  [636, 'Philosophy of probability'], [602, 'Normative ethics'], [606, 'Metaethics'], [608, 'Applied ethics'], [613, 'Social and political philosophy'], [641, 'Value theory'], [604, 'Aesthetics'],
+  [640, 'Philosophy of gender, race and sexuality'], [575, 'Philosophy of religion'], [572, 'Philosophy of action'], [590, 'Continental philosophy'], [581, 'Asian philosophy'], [628, 'History of philosophy']];
+const LISTS: Record<string, Row> = {
+  inspire: { kind: 'json', url: 'https://inspirehep.net/api/conferences?size=100&page={page}&start_date=upcoming&sort=dateasc&fields=titles,acronyms,opening_date,closing_date,addresses,urls,cnum,inspire_categories', size: 100, pages: 4,
+    list: 'hits.hits', map: { name: 'metadata.acronyms.0|metadata.titles.0.title', full: 'metadata.titles.0.title', start: 'metadata.opening_date', end: 'metadata.closing_date',
+      place: ['metadata.addresses.0.cities.0', 'metadata.addresses.0.country'], url: 'metadata.urls.0.value', key: 'metadata.cnum|id', sub: 'metadata.inspire_categories.0.term' },
+    field: 'Physics', subs: { 'Experiment-HEP': 'Particle physics', 'Phenomenology-HEP': 'Particle physics', 'Theory-HEP': 'Particle physics', Lattice: 'Particle physics', 'Experiment-Nucl': 'Nuclear physics',
+      'Theory-Nucl': 'Nuclear physics', 'Math and Math Physics': 'Mathematical physics', 'Gravitation and Cosmology': 'Gravitation and cosmology', 'Quantum Physics': 'Quantum physics', 'Condensed Matter': 'Condensed matter',
+      Accelerators: 'Accelerators and instruments', Instrumentation: 'Accelerators and instruments', Computing: 'Computing and data', 'Data Analysis and Statistics': 'Computing and data', 'General Physics': '', Other: '' } },
+  mathmeetings: { kind: 'rss', url: 'https://mathmeetings.net/index.rss', map: { name: 'title', url: 'link', key: 'guid|link', when: 'description' },
+    pattern: '^\\s*(?<start>\\d{4}-\\d\\d-\\d\\d) through (?<end>\\d{4}-\\d\\d-\\d\\d),\\s*(?<place>.*?)\\s*$', field: 'Mathematics', skip: 'cancel+ed|postponed|\\bseminar\\b' },
+  philevents: { kind: 'csv', urls: TOPICS.map(([n, sub]) => ({ url: 'https://philevents.org/search/topic/' + n + '?format=csv', sub })), map: { key: 0, name: 1, place: 7, start: 22, end: 23 },
+    only: { at: 3, match: '^conference' }, link: 'https://philevents.org/event/show/{key}', field: 'Philosophy', keep: 150, pause: 700 },
+  econbiz: { kind: 'json', url: 'https://api.econbiz.de/v1/search?q=date:%5B{today}%20TO%20{to}%5D&ff=type:event&size=100&sort=date%20asc', list: 'hits.hits',
+    map: { name: 'title', when: 'date.0', place: 'conference_place.0', url: 'identifier_url.0', key: 'id' }, place_after: ' - ', field: 'Economics and business', skip: 'cancel+ed|postponed|^(cfp|call for)\\b' },
+  iupac: { kind: 'json', url: 'https://iupac.org/wp-json/tribe/events/v1/events?per_page=50&page={page}&start_date={today}', size: 50, pages: 3, list: 'events',
+    map: { name: 'title', start: 'start_date', end: 'end_date', place: ['venue.city', 'venue.country'], url: 'website|url', key: 'id' }, field: 'Chemistry' },
+  egu: { kind: 'ical', url: 'https://www.egu.eu/meetings/ical/', field: 'Earth sciences' },
+  databio: { kind: 'json', url: 'https://raw.githubusercontent.com/databio/conferences/main/data/conferences.json', list: 'conferences', add_year: true,
+    map: { name: 'name', full: 'full_name', start: 'start_date', end: 'end_date', place: 'location', url: 'link', key: ['name', 'year'], year: 'year', deadlines: 'deadlines' }, field: 'Biology: Computational biology' },
+};
+
+// What is at a path in an entry: 'a.b.0.c', or a column number in a row of CSV. 'a|b' is a, or b where a is empty.
+function at(o: any, path: string | number): unknown {
+  if (typeof path === 'number') return Array.isArray(o) ? o[path] : undefined;
+  for (const alt of String(path).split('|')) {
+    let v: any = o;
+    for (const k of alt.split('.')) { if (v == null) break; v = v[k]; }
+    if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) return v;
+  }
+  return undefined;
+}
+// Every day written in a piece of text, in the order written: '2027-01-03 - 2027-01-05', '20270103T090000Z',
+// '14-12-2026 12:0 SGT' (day first, as PhilEvents writes) or '3 February 2027'.
+export function daysIn(v: unknown): string[] {
+  const t = String(v ?? '');
+  let out = [...t.matchAll(/\b(\d{4})-(\d\d)-(\d\d)(?!\d)/g)].map((m) => iso(+m[1], +m[2], +m[3]));
+  if (!out.length) out = [...t.matchAll(/\b(\d{4})(\d\d)(\d\d)(?:T\d{6}Z?)?\b/g)].map((m) => iso(+m[1], +m[2], +m[3]));
+  if (!out.length) out = [...t.matchAll(/\b(\d{1,2})-(\d{1,2})-(\d{4})\b/g)].map((m) => iso(+m[3], +m[2], +m[1]));
+  if (!out.length) out = [dayIn(t)];
+  return out.filter(Boolean) as string[];
+}
+const dayBefore = (d: string) => new Date(Date.parse(d + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+// The events of a calendar file, each as its properties. Lines that were folded are joined first.
+export function icalEvents(text: string): Row[] {
+  const out: Row[] = [];
+  let cur: Row | null = null;
+  for (const line of text.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n')) {
+    if (/^BEGIN:VEVENT\s*$/i.test(line)) cur = {};
+    else if (/^END:VEVENT\s*$/i.test(line)) { if (cur) out.push(cur); cur = null; }
+    else if (cur) {
+      const m = /^([A-Za-z-]+)((?:;[^:]*)?):(.*)$/.exec(line);
+      if (!m) continue;
+      const name = m[1].toUpperCase(), value = m[3].replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+      if (name in cur) continue;
+      cur[name] = value;
+      // A day with no time of day: the calendar gives the day after the last one as the end.
+      if (name === 'DTEND' && (/VALUE=DATE(?!-)/i.test(m[2]) || /^\d{8}$/.test(value))) cur.ALLDAY = true;
+    }
+  }
+  return out;
+}
+// The rows of a CSV file. A cell in quotes can hold commas, line breaks and doubled quotes.
+export function csvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.length > 1 || row[0] !== '') rows.push(row); row = []; }
+    else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+const tidy = (s: unknown) => decode(String(s ?? '')).replace(/\s*[–—]\s*/g, ' - ').replace(/\s+/g, ' ').trim();
+
+async function listOf(id: string, cfg: Row): Promise<Found> {
+  const now = today(), far = new Date(Date.now() + (cfg.ahead ?? 730) * 86400000).toISOString().slice(0, 10);
+  const fill = (s: string, page = 1) => s.replace(/\{page\}/g, String(page)).replace(/\{today\}/g, now).replace(/\{to\}/g, far);
+  const targets: Row[] = (cfg.urls ?? [cfg.url]).map((u: unknown) => typeof u === 'string' ? { url: u } : u).filter((u: Row) => u && u.url);
+  if (!targets.length || !['json', 'ical', 'rss', 'csv'].includes(cfg.kind)) throw new Error('the config of this source gives no address, or a kind of list that is not json, ical, rss or csv');
+  const map: Row = { ...(cfg.kind === 'ical' ? { name: 'SUMMARY', start: 'DTSTART', end: 'DTEND', place: 'LOCATION', url: 'URL', key: 'UID' } : cfg.kind === 'rss' ? { name: 'title', url: 'link', key: 'guid|link', when: 'description' } : {}), ...(cfg.map ?? {}) };
+  const read = (o: any, spec: unknown): string => {
+    if (spec == null || spec === '') return '';
+    if (Array.isArray(spec)) return spec.map((p) => read(o, p)).filter(Boolean).join(', ');
+    if (cfg.kind === 'rss') { for (const tag of String(spec).split('|')) { const v = plain(tagOf(o, tag)); if (v) return v; } return ''; }
+    if (cfg.kind === 'ical') { for (const k of String(spec).split('|')) { if (o[k.toUpperCase()]) return String(o[k.toUpperCase()]); } return ''; }
+    const v = at(o, spec as string | number);
+    return v == null ? '' : typeof v !== 'object' ? String(v) : Array.isArray(v) && v.length && typeof v[0] !== 'object' ? String(v[0]) : '';
+  };
+  const entries: { o: any; sub: string }[] = [];
+  for (const t of targets) {
+    const paged = /\{page\}/.test(t.url);
+    for (let page = 1; page <= (paged ? (cfg.pages ?? 3) : 1); page++) {
+      let got: any[] = [];
+      try {
+        const url = cfg.sparql ? fill(t.url) + '?format=json&query=' + encodeURIComponent(fill(cfg.sparql)) : fill(t.url, page);
+        if (cfg.kind === 'json') { const d = await askJSON(url), l = cfg.list ? at(d, cfg.list) : d; got = Array.isArray(l) ? l : []; }
+        else if (cfg.kind === 'ical') got = icalEvents(await askText(url));
+        else if (cfg.kind === 'csv') got = csvRows(await askText(url)).slice(cfg.header ? 1 : 0);
+        else { const xml = await askText(url); got = pieces(xml, /<entry[\s>]/i.test(xml) && !/<item[\s>]/i.test(xml) ? 'entry' : 'item'); }
+      } catch (e) {
+        if (targets.length === 1 && page === 1) throw e;   // one address of several that fails does not stop the others
+        console.error(JSON.stringify({ source: id, failed: e instanceof Error ? e.message : String(e), ...saidBy(e) }));
+        break;
+      }
+      got.forEach((o) => entries.push({ o, sub: String(t.sub ?? '') }));
+      if (!paged || got.length < (cfg.size ?? 1)) break;
+      await pause(cfg.pause ?? 400);
+    }
+    if (targets.length > 1) await pause(cfg.pause ?? 400);
+  }
+  const taken = await listed([id]), seen = new Set<string>(), rows: Row[] = [];
+  const only = cfg.only ? new RegExp(String(cfg.only.match), 'i') : null, skip = new RegExp(cfg.skip ?? 'cancel+ed|postponed', 'i'), pattern = cfg.pattern ? new RegExp(cfg.pattern) : null;
+  const areas: [RegExp, string][] = (cfg.areas ?? []).map((a: string[]) => [new RegExp(a[0], 'i'), a[1]]);
+  for (const { o, sub } of entries) {
+    if (only && !only.test(read(o, cfg.only.at))) continue;
+    let name = tidy(read(o, map.name));
+    const key = read(o, map.key) || name;
+    if (!name || seen.has(key) || skip.test(name)) continue;
+    // When it is: its own first and last day, or every day written in one piece of text, or the parts a pattern names.
+    const whole = map.when ? read(o, map.when) : '', g: Row = pattern ? (pattern.exec(whole)?.groups ?? {}) : {};
+    const first = daysIn(g.start ?? (map.start != null ? read(o, map.start) : whole)), last = daysIn(g.end ?? (map.end != null ? read(o, map.end) : whole));
+    const start = first[0] ?? null;
+    let end = last.length ? last[last.length - 1] : start;
+    if (!start) continue;
+    if (cfg.kind === 'ical' && o.ALLDAY && end && end > start) end = dayBefore(end);
+    if (!end || end < start) end = start;
+    if (end < now || start > far || (Date.parse(end) - Date.parse(start)) / 86400000 > (cfg.longest ?? 21)) continue;   // over, too far off, or a whole term and not a meeting
+    const year = start.slice(0, 4);
+    if (cfg.add_year && !/\b(19|20)\d\d\b/.test(name)) name += ' ' + (read(o, map.year) || year);
+    if (taken.has(stem(name) + ':' + year)) continue;
+    seen.add(key);
+    let full = tidy(read(o, map.full));
+    if (same(full) === same(name) || same(full) === same(name.replace(/\s*\b(19|20)\d\d$/, ''))) full = '';
+    // Where it belongs: the discipline of the list, and within it the area the entry names; or, for a list of
+    // every kind, the first discipline whose words the entry uses.
+    const subject = tidy(read(o, map.sub)) || sub, area = cfg.subs ? (cfg.subs[subject] ?? subject) : subject, placed = areas.find((a) => a[0].test(subject + ' ' + name));
+    const field = areas.length ? (placed ? placed[1] : (cfg.field ?? '')) : (cfg.field && area && !String(cfg.field).includes(':') ? cfg.field + ': ' + area : (cfg.field ?? area));
+    let place = tidy(g.place ?? read(o, map.place));
+    if (cfg.place_after && place.includes(cfg.place_after)) place = place.slice(place.lastIndexOf(cfg.place_after) + String(cfg.place_after).length);
+    place = place.replace(/\s*;\s*/g, ', ').split(/\s*,\s*/).filter((p, i, a) => p && a.indexOf(p) === i).join(', ');   // 'Singapore, Singapore' says it once
+    const dl: Row[] = map.deadlines ? ((at(o, map.deadlines) as Row[] | undefined) ?? []).filter((x) => x && dayOf(x.date)) : [];
+    const due = dl.filter((x) => /paper|abstract|submission|poster|proposal/i.test(String(x.name))).map((x) => dayOf(x.date) as string).sort().pop() ?? null;
+    rows.push({ name: clip(name, 120), full: clip(full, 300), field: clip(field, 80), start, end, place: clip(place, 200),
+      url: web(read(o, map.url)) || (cfg.link ? String(cfg.link).replace('{key}', encodeURIComponent(key)) : ''),
+      deadline: clip(dl.map((x) => String(x.name).trim() + ' ' + say(dayOf(x.date))).join(', '), 300), due, source_key: key });
+  }
+  rows.sort((x, y) => String(x.start).localeCompare(String(y.start)));
+  return { table: 'conferences', rows: rows.slice(0, cfg.keep ?? 200) };
+}
+
 // ---- Reading a source and writing what it found -------------------------------------------------------------------
 
 const READERS: Record<string, (cfg: Row) => Promise<Found>> = { ccf_deadlines, hf_deadlines, ukri, grants_gov, eu_portal, jobs_ac_uk, arxiv, hf_datasets, openalex };
 
 async function run(id: string, forced: boolean): Promise<Row> {
-  const reader = READERS[id], src: Row | undefined = ((await rest('GET', 'sources?select=id,enabled,ran_at,rows,config&id=eq.' + id)) ?? [])[0];
+  const src: Row | undefined = ((await rest('GET', 'sources?select=id,enabled,ran_at,rows,config&id=eq.' + id)) ?? [])[0];
+  // A source with no reader of its own is a list read as its config says, over what is written down for it above.
+  const cfg: Row = { ...(LISTS[id] ?? {}), ...(src?.config ?? {}) }, reader = READERS[id] ?? (cfg.kind ? (c: Row) => listOf(id, c) : undefined);
   if (!reader || !src) return { source: id, done: false, why: 'There is no such source.' };
   if (!src.enabled) return { source: id, done: false, why: 'This source is switched off.' };
   if (!forced && src.ran_at && Date.now() - Date.parse(src.ran_at) < GAP_HOURS * 3600000) return { source: id, done: false, why: 'This source was read less than ' + GAP_HOURS + ' hours ago.' };
   const started = new Date().toISOString(), mark = (patch: Row) => rest('PATCH', 'sources?id=eq.' + id, patch, 'return=minimal');
   await mark({ ran_at: started });
   try {
-    const found = await reader(src.config ?? {});
+    const found = await reader(cfg);
+    // A trial reading: what would be written is put in the log, and nothing is written.
+    if (cfg.dry) {
+      console.log(JSON.stringify({ source: id, trial: true, rows: found.rows.length, first: found.rows.slice(0, 6) }));
+      await mark({ ran_at: null, note: 'a trial reading found ' + found.rows.length + ' and wrote nothing' });
+      return { source: id, done: true, trial: true, rows: found.rows.length, first: found.rows.slice(0, 6) };
+    }
     if (found.table && found.rows.length) {
       const rows = found.rows.map((r) => ({ ...r, id: rid(id, r.source_key), source: id, fetched_at: started }));
       for (let i = 0; i < rows.length; i += 100) await rest('POST', found.table + '?on_conflict=id', rows.slice(i, i + 100), 'resolution=merge-duplicates,return=minimal');

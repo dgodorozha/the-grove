@@ -739,6 +739,9 @@ p.commentform { margin-top: 12px; }
 .lib__top--bar { padding-bottom: 24px; }
 .areabar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .areabar__label { color: var(--grey); font-size: var(--t-2); margin-right: 6px; }
+/* The areas within the discipline that is chosen: a second row under the first */
+.areabar--within { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.areabar--within .areabar__label { color: var(--ink); }
 .chip { display: inline-flex; align-items: baseline; gap: 7px; padding: 6px 13px; border: 1px solid var(--line-2); border-radius: 999px; font-size: var(--t-2); line-height: 1.4; white-space: nowrap; }
 .chip:hover { border-color: var(--ink); }
 .chip .n { font-size: var(--t-1); color: var(--grey); font-variant-numeric: tabular-nums; }
