@@ -113,7 +113,7 @@ function h36(s: string): string {
   for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 16777619) >>> 0; b = Math.imul(b + s.charCodeAt(i), 2246822519) >>> 0; b ^= b >>> 13; }
   return a.toString(36) + (b >>> 0).toString(36);
 }
-const SHORT: Record<string, string> = { ccf_deadlines: 'ccf', hf_deadlines: 'hfd', ukri: 'ukri', grants_gov: 'usg', eu_portal: 'eu', jobs_ac_uk: 'jobs', arxiv: 'arx', hf_datasets: 'hfh' };
+const SHORT: Record<string, string> = { ccf_deadlines: 'ccf', hf_deadlines: 'hfd', ukri: 'ukri', grants_gov: 'usg', eu_portal: 'eu', jobs_ac_uk: 'jobs', arxiv: 'arx', hf_datasets: 'hfh', openalex_journals: 'jnl', inspire_jobs: 'insj' };
 // The id of a row that came from a source: the same every time, so a second reading updates the row it made before.
 function rid(source: string, key: string): string {
   const s = key.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -257,6 +257,8 @@ async function hf_deadlines(cfg: Row): Promise<Found> {
 
 // ---- Funding calls: UKRI, Grants.gov, the EU portal -----------------------------------------------------------------
 
+// A call or a post that names a fellowship is listed with the fellowships, whatever else its source calls it.
+const kindOf = (title: unknown, other: string) => /\bfellowships?\b/i.test(String(title ?? '')) ? 'fellowship' : other;
 const UKRI_LABELS = ['Opportunity status', 'Funders', 'Co-funders', 'Funding type', 'Total fund', 'Maximum award', 'Minimum award', 'Award range', 'Award', 'Publication date', 'Opening date', 'Closing date'];
 const UKRI_AREAS: [RegExp, string][] = [[/AHRC|Arts and Humanities/i, 'Arts and humanities'], [/BBSRC|Biotechnology/i, 'Biosciences'], [/EPSRC|Engineering and Physical/i, 'Engineering and physical sciences'],
   [/ESRC|Economic and Social/i, 'Social sciences'], [/MRC|Medical Research/i, 'Medicine and health'], [/NERC|Natural Environment/i, 'Environmental science'], [/STFC|Science and Technology Facilities/i, 'Physics and astronomy'],
@@ -318,15 +320,18 @@ const US_AGENCIES: [RegExp, string][] = [[/Health|Disease|Medic|Food and Drug/i,
 const farOff = () => new Date(Date.now() + 5 * 365 * 86400000).toISOString().slice(0, 10);
 async function grants_gov(cfg: Row): Promise<Found> {
   const rows: Row[] = [], seen = new Set<string>();
-  for (const code of (cfg.categories ?? ['HL', 'HU', 'ED', 'ST'])) {
+  // Each category in turn, and then the calls that name a fellowship, whatever category they are filed under.
+  const asks: Row[] = (cfg.categories ?? ['HL', 'HU', 'ED', 'ST']).map((code: string) => ({ code, rows: cfg.rows ?? 25, keyword: '' }));
+  if (cfg.fellowships !== 0) asks.push({ code: '', rows: cfg.fellowships ?? 60, keyword: 'fellowship' });
+  for (const q of asks) {
     const d = await askJSON(cfg.url ?? 'https://api.grants.gov/v1/api/search2', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rows: cfg.rows ?? 25, keyword: '', oppStatuses: 'posted', fundingCategories: code, sortBy: 'openDate|desc' }) });
+      body: JSON.stringify({ rows: q.rows, keyword: q.keyword, oppStatuses: 'posted', fundingCategories: q.code, sortBy: 'openDate|desc' }) });
     for (const o of (d?.data?.oppHits ?? [])) {
-      const id = String(o.id ?? ''), day = dayIn(String(o.closeDate ?? '')), closes = day && day > farOff() ? null : day;
-      if (!id || !o.title || seen.has(id) || (closes && closes < today())) continue;
+      const id = String(o.id ?? ''), day = dayIn(String(o.closeDate ?? '')), closes = day && day > farOff() ? null : day, title = decode(String(o.title ?? '')), kind = kindOf(title, 'grant');
+      if (!id || !title || seen.has(id) || (closes && closes < today()) || (q.keyword && kind !== 'fellowship')) continue;
       seen.add(id);
       const agency = decode(String(o.agencyName ?? o.agency ?? o.agencyCode ?? 'United States government'));
-      rows.push({ kind: 'grant', area: (US_AGENCIES.find((a) => a[0].test(agency)) ?? [null, US_AREAS[code] ?? 'All fields'])[1], title: clip(decode(String(o.title)), 300), funder: clip(agency, 200), about: '',
+      rows.push({ kind, area: (US_AGENCIES.find((a) => a[0].test(agency)) ?? [null, US_AREAS[q.code] ?? 'All fields'])[1], title: clip(title, 300), funder: clip(agency, 200), about: '',
         detail: clip([o.number ? 'Number ' + o.number : '', dayIn(String(o.openDate ?? '')) ? 'posted ' + say(dayIn(String(o.openDate))) : ''].filter(Boolean).join(', '), 200), place: 'United States', closes,
         url: 'https://www.grants.gov/search-results-detail/' + encodeURIComponent(id), source_key: id });
     }
@@ -376,7 +381,7 @@ async function eu_portal(cfg: Row): Promise<Found> {
       if (!key || !title || seen.has(key) || (dates.length && !closes) || /cancell?ed/i.test(one(m.identifier) + ' ' + title)) continue;
       seen.add(key);
       const opens = dayOf(one(m.startDate)), later = dates.filter((x) => closes && x > closes).slice(0, 3);
-      rows.push({ kind: 'grant', area: cascade ? 'EU cascade funding' : 'European Union', title: clip(title, 300), funder: clip(cascade ? 'European Commission, cascade funding' + (topic ? ': ' + topic : '') : call ? 'European Commission: ' + call : 'European Commission', 200),
+      rows.push({ kind: kindOf(title, 'grant'), area: cascade ? 'EU cascade funding' : 'European Union', title: clip(title, 300), funder: clip(cascade ? 'European Commission, cascade funding' + (topic ? ': ' + topic : '') : call ? 'European Commission: ' + call : 'European Commission', 200),
         about: one(m.descriptionByte) || one(r.summary),   // as it came: only the calls that are kept have theirs made plain, below
         detail: clip([one(m.identifier), opens && opens > today() ? 'opens ' + say(opens) : '', later.length ? 'later cut-off dates ' + later.map(say).join(' and ') : ''].filter(Boolean).join(', '), 200), place: 'European Union', closes,
         url: web(one(r.url)) && /topic-details|opportunities/.test(one(r.url)) ? one(r.url) : 'https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/' + encodeURIComponent(one(m.identifier) || key), source_key: key });
@@ -394,29 +399,37 @@ async function eu_portal(cfg: Row): Promise<Found> {
 // ---- Positions: jobs.ac.uk --------------------------------------------------------------------------------------
 
 async function jobs_ac_uk(cfg: Row): Promise<Found> {
-  const subjects: Record<string, string> = cfg.subjects ?? { 'computer-sciences': 'Computer science', 'mathematics-and-statistics': 'Mathematics and statistics', 'social-sciences-and-social-care': 'Social sciences',
-    law: 'Law', 'business-and-management-studies': 'Business and management', 'physical-and-environmental-sciences': 'Physical and environmental sciences', 'biological-sciences': 'Biosciences',
-    'health-and-medical': 'Medicine and health', 'historical-and-philosophical-studies': 'History and philosophy', 'languages-literature-and-culture': 'Languages and literature' };
-  const rows: Row[] = [], seen = new Set<string>();
+  const subjects: Record<string, string> = cfg.subjects ?? { 'agriculture-food-and-veterinary': 'Agriculture and veterinary science', 'architecture-building-and-planning': 'Architecture and planning', 'biological-sciences': 'Biosciences',
+    'business-and-management-studies': 'Business and management', 'computer-sciences': 'Computer science', 'creative-arts-and-design': 'Arts and design', economics: 'Economics', 'education-studies-inc-tefl': 'Education',
+    'engineering-and-technology': 'Engineering', 'health-and-medical': 'Medicine and health', 'historical-and-philosophical-studies': 'History and philosophy', 'information-management-and-librarianship': 'Libraries and information',
+    'languages-literature-and-culture': 'Languages and literature', law: 'Law', 'mathematics-and-statistics': 'Mathematics and statistics', 'media-and-communications': 'Media and communication',
+    'physical-and-environmental-sciences': 'Physical and environmental sciences', 'politics-and-government': 'Politics', psychology: 'Psychology', 'social-sciences-and-social-care': 'Social sciences', 'sport-and-leisure': 'Sport' };
+  const rows: Row[] = [], seen = new Set<string>(), none: string[] = [];
   for (const slug of Object.keys(subjects)) {
     try {
-      const index = await askText((cfg.url ?? 'https://www.jobs.ac.uk/feeds/subject-areas/') + slug);
-      // The page for a subject lists its feeds. The first is the whole subject.
-      const feed = (/href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*RSS Feed/i.exec(index) ?? /href="([^"]*(?:\.xml|format=rss|\/rss)[^"]*)"/i.exec(index) ?? [])[1];
-      if (!feed) continue;
-      const xml = await askText(new URL(decode(feed), 'https://www.jobs.ac.uk/').href);
-      for (const x of pieces(xml, 'item').slice(0, cfg.rows ?? 15)) {
+      // The feed of a subject: at the address the site gives its feeds, or else the first that its page of feeds links to.
+      let xml = await askText(String(cfg.feed ?? 'https://www.jobs.ac.uk/jobs/{slug}/?format=rss').replace('{slug}', slug)).catch(() => '');
+      if (!/<item[\s>]/i.test(xml)) {
+        const index = await askText((cfg.url ?? 'https://www.jobs.ac.uk/feeds/subject-areas/') + slug);
+        const feed = (/href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*RSS Feed/i.exec(index) ?? /href="([^"]*(?:\.xml|format=rss|\/rss)[^"]*)"/i.exec(index) ?? [])[1];
+        xml = feed ? await askText(new URL(decode(feed), 'https://www.jobs.ac.uk/').href) : '';
+      }
+      const items = pieces(xml, 'item');
+      if (!items.length) none.push(slug);
+      for (const x of items.slice(0, cfg.rows ?? 15)) {
         const link = web(untag(tagOf(x, 'link')) || untag(tagOf(x, 'guid'))), title = untag(tagOf(x, 'title'));
         if (!link || !title || seen.has(link)) continue;
         seen.add(link);
-        const who = / - ([^-]+)$/.exec(title);
-        rows.push({ kind: 'position', area: subjects[slug], title: clip(who ? title.slice(0, who.index) : title, 300), funder: clip(who ? who[1] : untag(tagOf(x, 'dc:creator')), 200), about: '', detail: '', place: '', closes: null,
+        const who = / - ([^-]+)$/.exec(title), post = who ? title.slice(0, who.index) : title;
+        rows.push({ kind: kindOf(post, 'position'), area: subjects[slug], title: clip(post, 300), funder: clip(who ? who[1] : untag(tagOf(x, 'dc:creator')), 200), about: '', detail: '', place: '', closes: null,
           url: link, source_key: link.replace(/^https?:\/\/[^/]+/, '') });
       }
-    } catch (_e) { /* one subject that cannot be read does not stop the others */ }
+    } catch (e) {   // one subject that cannot be read does not stop the others
+      none.push(slug); console.error(JSON.stringify({ source: 'jobs_ac_uk', subject: slug, failed: e instanceof Error ? e.message : String(e), ...saidBy(e) }));
+    }
     await pause(600);
   }
-  return { table: 'opportunities', rows };
+  return { table: 'opportunities', rows, note: rows.length && none.length ? 'nothing could be read for ' + none.join(', ') : undefined };
 }
 
 // ---- Preprints: arXiv ---------------------------------------------------------------------------------------------
@@ -502,6 +515,60 @@ async function openalex(cfg: Row): Promise<Found> {
     await pause(200);
   }
   return { table: '', rows: [], count: read, note: read + ' members read, ' + updated + ' publications updated, ' + added + ' added' + (retracted ? ', ' + retracted + ' newly marked as retracted' : '') };
+}
+
+// ---- Journals: the most cited in each field, from OpenAlex --------------------------------------------------------
+
+// Each area is a field or a subfield of the classification OpenAlex uses (the number is its ASJC code), filed under one
+// of five groups, with how many journals to list there. A journal belongs to the area most of its papers are in, so one
+// that publishes across the sciences is listed once, where it publishes most.
+const JOURNAL_AREAS: [string, number, string, string, number][] = [
+  ['field', 27, 'Health sciences', 'Medicine', 14], ['field', 29, 'Health sciences', 'Nursing', 8], ['field', 36, 'Health sciences', 'Health professions', 8], ['field', 35, 'Health sciences', 'Dentistry', 8],
+  ['field', 30, 'Health sciences', 'Pharmacology', 10], ['field', 34, 'Health sciences', 'Veterinary science', 8],
+  ['field', 13, 'Life sciences', 'Biochemistry, genetics and molecular biology', 12], ['field', 11, 'Life sciences', 'Agricultural and biological sciences', 12], ['field', 24, 'Life sciences', 'Immunology and microbiology', 10],
+  ['field', 28, 'Life sciences', 'Neuroscience', 10],
+  ['field', 31, 'Physical sciences and engineering', 'Physics and astronomy', 12], ['field', 16, 'Physical sciences and engineering', 'Chemistry', 12], ['field', 25, 'Physical sciences and engineering', 'Materials science', 10],
+  ['field', 26, 'Physical sciences and engineering', 'Mathematics', 12], ['field', 18, 'Physical sciences and engineering', 'Statistics and decision sciences', 10], ['field', 17, 'Physical sciences and engineering', 'Computer science', 12],
+  ['field', 22, 'Physical sciences and engineering', 'Engineering', 12], ['field', 15, 'Physical sciences and engineering', 'Chemical engineering', 8], ['field', 21, 'Physical sciences and engineering', 'Energy', 8],
+  ['field', 19, 'Physical sciences and engineering', 'Earth and planetary sciences', 10], ['field', 23, 'Physical sciences and engineering', 'Environmental science', 10],
+  ['field', 20, 'Social sciences', 'Economics and finance', 12], ['field', 14, 'Social sciences', 'Business and management', 12], ['field', 32, 'Social sciences', 'Psychology', 12], ['subfield', 3308, 'Social sciences', 'Law', 12],
+  ['subfield', 3304, 'Social sciences', 'Education', 12], ['subfield', 3320, 'Social sciences', 'Politics and international relations', 12], ['subfield', 3312, 'Social sciences', 'Sociology', 12],
+  ['subfield', 3305, 'Social sciences', 'Geography and development', 10], ['subfield', 3310, 'Social sciences', 'Linguistics', 10], ['subfield', 3314, 'Social sciences', 'Anthropology', 8], ['subfield', 3315, 'Social sciences', 'Communication', 8],
+  ['subfield', 1202, 'Arts and humanities', 'History', 12], ['subfield', 1211, 'Arts and humanities', 'Philosophy', 12], ['subfield', 1208, 'Arts and humanities', 'Literature', 10], ['subfield', 1212, 'Arts and humanities', 'Religious studies', 8],
+  ['subfield', 1213, 'Arts and humanities', 'Visual and performing arts', 8], ['subfield', 1210, 'Arts and humanities', 'Music', 8], ['subfield', 1207, 'Arts and humanities', 'History and philosophy of science', 8],
+  ['subfield', 1204, 'Arts and humanities', 'Archaeology', 8], ['subfield', 1205, 'Arts and humanities', 'Classics', 6]];
+async function openalex_journals(cfg: Row): Promise<Found> {
+  const key = (Deno.env.get('OPENALEX_KEY') ?? '').trim(), base = cfg.url ?? 'https://api.openalex.org';
+  // A journal The Grove lists itself is not listed a second time.
+  const own: Row[] = await rest('GET', 'opportunities?select=title&kind=eq.journal&source=is.null') ?? [];
+  const plainName = (t: unknown) => same(String(t ?? '').replace(/\s*\([^)]*\)\s*$/, ''));   // 'Journal of X (JX)' is 'Journal of X'
+  const taken = new Set(own.map((x) => plainName(x.title))), rows: Row[] = [], seen = new Set<string>(), none: string[] = [];
+  const last = (v: unknown) => Number((/(\d+)$/.exec(String(v ?? '')) ?? [])[1] ?? 0);
+  for (const [level, id, group, name, each] of (cfg.areas ?? JOURNAL_AREAS) as [string, number, string, string, number][]) {
+    let list: Row[] = [], n = 0;
+    try {
+      list = (await askJSON(base + '/sources?filter=type:journal,topics.' + level + '.id:' + id + '&sort=summary_stats.h_index:desc&per_page=' + (cfg.rows ?? (level === 'field' ? 60 : 120)) +
+        '&select=id,display_name,host_organization_name,homepage_url,is_oa,apc_usd,summary_stats,topics' + (key ? '&api_key=' + encodeURIComponent(key) : ''))).results ?? [];
+    } catch (e) { console.error(JSON.stringify({ source: 'openalex_journals', area: name, failed: e instanceof Error ? e.message : String(e), ...saidBy(e) })); }
+    for (const j of list) {
+      const sid = String(j.id ?? '').replace(/^.*\//, ''), title = clip(j.display_name, 300), topics: Row[] = j.topics ?? [];
+      if (!sid || !title || seen.has(sid) || taken.has(plainName(title))) continue;
+      // Where most of its papers are: the field or subfield that the largest part of its leading topics belongs to.
+      const share: Record<number, number> = {};
+      for (const t of topics) { const at = last(t?.[level]?.id); if (at) share[at] = (share[at] ?? 0) + (Number(t.count) || 1); }
+      if (Number(Object.keys(share).sort((a, b) => share[Number(b)] - share[Number(a)])[0]) !== id) continue;
+      seen.add(sid);
+      const fee = Number(j.apc_usd) > 0 ? Number(j.apc_usd).toLocaleString('en-GB') + ' US dollars' : '', h = Number(j.summary_stats?.h_index) || 0;
+      const about = topics.slice(0, 3).map((t) => String(t.display_name ?? '').trim()).filter(Boolean).join(', ');
+      rows.push({ kind: 'journal', area: group + ': ' + name, title, funder: clip(j.host_organization_name ?? '', 200), about: clip(about ? 'Publishes most on ' + about : '', 400),
+        detail: clip([j.is_oa ? 'Open access' + (fee ? ', publication fee about ' + fee : '') : 'Subscription or hybrid' + (fee ? ', open access option about ' + fee : ''), h ? 'h index ' + h : ''].filter(Boolean).join('. '), 200),
+        place: '', closes: null, url: web(j.homepage_url) || 'https://openalex.org/sources/' + sid, source_key: sid });
+      if (++n >= each) break;
+    }
+    if (!n) none.push(name);
+    await pause(300);
+  }
+  return { table: 'opportunities', rows, note: rows.length && none.length ? 'nothing was found for ' + none.join(', ') : undefined };
 }
 
 // ---- Conference lists of other fields, each read as its row in public.sources says ------------------------------
@@ -605,12 +672,13 @@ export function csvRows(text: string): string[][] {
 }
 const tidy = (s: unknown) => decode(String(s ?? '')).replace(/\s*[–—]\s*/g, ' - ').replace(/\s+/g, ' ').trim();
 
-async function listOf(id: string, cfg: Row): Promise<Found> {
+// The entries of a list as its config describes it, and how a part of one entry is read.
+async function entriesOf(id: string, cfg: Row, usual: Row) {
   const now = today(), far = new Date(Date.now() + (cfg.ahead ?? 730) * 86400000).toISOString().slice(0, 10);
   const fill = (s: string, page = 1) => s.replace(/\{page\}/g, String(page)).replace(/\{today\}/g, now).replace(/\{to\}/g, far);
   const targets: Row[] = (cfg.urls ?? [cfg.url]).map((u: unknown) => typeof u === 'string' ? { url: u } : u).filter((u: Row) => u && u.url);
   if (!targets.length || !['json', 'ical', 'rss', 'csv'].includes(cfg.kind)) throw new Error('the config of this source gives no address, or a kind of list that is not json, ical, rss or csv');
-  const map: Row = { ...(cfg.kind === 'ical' ? { name: 'SUMMARY', start: 'DTSTART', end: 'DTEND', place: 'LOCATION', url: 'URL', key: 'UID' } : cfg.kind === 'rss' ? { name: 'title', url: 'link', key: 'guid|link', when: 'description' } : {}), ...(cfg.map ?? {}) };
+  const map: Row = { ...usual, ...(cfg.map ?? {}) };
   const read = (o: any, spec: unknown): string => {
     if (spec == null || spec === '') return '';
     if (Array.isArray(spec)) return spec.map((p) => read(o, p)).filter(Boolean).join(', ');
@@ -641,6 +709,11 @@ async function listOf(id: string, cfg: Row): Promise<Found> {
     }
     if (targets.length > 1) await pause(cfg.pause ?? 400);
   }
+  return { now, far, map, read, entries };
+}
+
+async function listOf(id: string, cfg: Row): Promise<Found> {
+  const { now, far, map, read, entries } = await entriesOf(id, cfg, cfg.kind === 'ical' ? { name: 'SUMMARY', start: 'DTSTART', end: 'DTEND', place: 'LOCATION', url: 'URL', key: 'UID' } : cfg.kind === 'rss' ? { name: 'title', url: 'link', key: 'guid|link', when: 'description' } : {});
   const taken = await listed(id), seen = new Set<string>(), rows: Row[] = [];
   const only = cfg.only ? new RegExp(String(cfg.only.match), 'i') : null, not = cfg.not ? new RegExp(String(cfg.not.match), 'i') : null;
   const skip = new RegExp(cfg.skip ?? 'cancel+ed|postponed', 'i'), pattern = cfg.pattern ? new RegExp(cfg.pattern) : null;
@@ -687,17 +760,61 @@ async function listOf(id: string, cfg: Row): Promise<Found> {
   return { table: 'conferences', rows: rows.slice(0, cfg.keep ?? 200) };
 }
 
+// ---- Lists of positions, fellowships and calls, each read as its row in public.sources says --------------------
+//
+// A source that fills opportunities and has no reader of its own is such a list. The words are those of a list of
+// conferences, and these besides:
+//
+//   as      what each entry is: position (the usual), fellowship, grant or journal; kinds, a list of ["words", "kind"],
+//           makes an entry something else where its title or its type has those words
+//   map     title, by (the employer or funder), about, detail, place, closes, url, key, sub (the area), type
+//   area    the area of an entry that names none; areas places an entry by its words; names puts a word of the
+//           list's own into plain words
+
+const OPPS: Record<string, Row> = {
+  inspire_jobs: { kind: 'json', url: 'https://inspirehep.net/api/jobs?size=100&page={page}&sort=mostrecent&status=open&fields=position,institutions,ranks,regions,deadline_date,urls,arxiv_categories,status', size: 100, pages: 3,
+    list: 'hits.hits', only: { at: 'metadata.status', match: '^open$' }, link: 'https://inspirehep.net/jobs/{key}', keep: 200,
+    map: { title: 'metadata.position', by: 'metadata.institutions.0.value', detail: 'metadata.ranks.0', place: 'metadata.regions.0', closes: 'metadata.deadline_date', url: 'metadata.urls.0.value', key: 'id', sub: 'metadata.arxiv_categories.0', type: 'metadata.ranks.0' },
+    as: 'position', kinds: [['\\bfellowships?\\b', 'fellowship']], area: 'Physics and astronomy', areas: [['^(math(?!-ph)|stat)', 'Mathematics and statistics'], ['^cs\\b', 'Computer science']],
+    names: { POSTDOC: 'Postdoctoral', PHD: 'PhD', JUNIOR: 'Junior faculty', SENIOR: 'Senior faculty', STAFF: 'Staff', VISITOR: 'Visiting', MASTER: 'Master', UNDERGRADUATE: 'Undergraduate', OTHER: '' } },
+};
+async function oppsOf(id: string, cfg: Row): Promise<Found> {
+  const { now, map, read, entries } = await entriesOf(id, cfg, cfg.kind === 'rss' ? { title: 'title', url: 'link', key: 'guid|link' } : cfg.kind === 'ical' ? { title: 'SUMMARY', closes: 'DTSTART', place: 'LOCATION', url: 'URL', key: 'UID' } : {});
+  const only = cfg.only ? new RegExp(String(cfg.only.match), 'i') : null, not = cfg.not ? new RegExp(String(cfg.not.match), 'i') : null, skip = new RegExp(cfg.skip ?? 'cancel+ed|withdrawn', 'i');
+  const kinds: [RegExp, string][] = (cfg.kinds ?? []).map((k: string[]) => [new RegExp(k[0], 'i'), k[1]]), areas: [RegExp, string][] = (cfg.areas ?? []).map((a: string[]) => [new RegExp(a[0], 'i'), a[1]]);
+  const named = (v: string) => String(cfg.names?.[v] ?? v), part = (o: any, spec: unknown) => (Array.isArray(spec) ? spec : [spec]).map((p) => named(tidy(read(o, p)))).filter(Boolean).join(', ');
+  const seen = new Set<string>(), rows: Row[] = [];
+  for (const { o, sub } of entries) {
+    if ((only && !only.test(read(o, cfg.only.at))) || (not && not.test(read(o, cfg.not.at)))) continue;
+    const title = tidy(read(o, map.title)), key = read(o, map.key) || title;
+    if (!title || seen.has(key) || skip.test(title)) continue;
+    const closes = map.closes ? (daysIn(read(o, map.closes))[0] ?? null) : null;
+    if (closes && closes < now) continue;   // closed already
+    seen.add(key);
+    const subject = named(tidy(read(o, map.sub)) || sub), placed = areas.find((a) => a[0].test(subject + ' ' + title)), kind = (kinds.find((k) => k[0].test(title + ' ' + read(o, map.type))) ?? [null, cfg.as ?? 'position'])[1];
+    rows.push({ kind, area: clip(placed ? placed[1] : areas.length ? (cfg.area ?? '') : (subject || cfg.area || ''), 80), title: clip(title, 300), funder: clip(part(o, map.by), 200), about: clip(untag(read(o, map.about)), 400),
+      detail: clip(part(o, map.detail), 200), place: clip(part(o, map.place) || String(cfg.place ?? ''), 200), closes,
+      url: web(read(o, map.url)) || (cfg.link ? String(cfg.link).replace('{key}', encodeURIComponent(key)) : ''), source_key: key });
+  }
+  return { table: 'opportunities', rows: rows.slice(0, cfg.keep ?? 100) };
+}
+
 // ---- Reading a source and writing what it found -------------------------------------------------------------------
 
-const READERS: Record<string, (cfg: Row) => Promise<Found>> = { ccf_deadlines, hf_deadlines, ukri, grants_gov, eu_portal, jobs_ac_uk, arxiv, hf_datasets, openalex };
+const READERS: Record<string, (cfg: Row) => Promise<Found>> = { ccf_deadlines, hf_deadlines, ukri, grants_gov, eu_portal, jobs_ac_uk, arxiv, hf_datasets, openalex, openalex_journals };
+// A source that changes slowly is read every so many days, however often it is asked for.
+const EVERY: Record<string, number> = { openalex_journals: 7 };
 
 async function run(id: string, forced: boolean): Promise<Row> {
-  const src: Row | undefined = ((await rest('GET', 'sources?select=id,enabled,ran_at,rows,config&id=eq.' + id)) ?? [])[0];
-  // A source with no reader of its own is a list read as its config says, over what is written down for it above.
-  const cfg: Row = { ...(LISTS[id] ?? {}), ...(src?.config ?? {}) }, reader = READERS[id] ?? (cfg.kind ? (c: Row) => listOf(id, c) : undefined);
+  const src: Row | undefined = ((await rest('GET', 'sources?select=id,enabled,fills,ran_at,ok_at,rows,config&id=eq.' + id)) ?? [])[0];
+  // A source with no reader of its own is a list read as its config says, over what is written down for it above:
+  // a list of conferences, or of positions, fellowships and calls where the source fills opportunities.
+  const cfg: Row = { ...(LISTS[id] ?? OPPS[id] ?? {}), ...(src?.config ?? {}) }, every = Number(cfg.every ?? EVERY[id] ?? 0);
+  const reader = READERS[id] ?? (cfg.kind ? (c: Row) => src?.fills === 'opportunities' ? oppsOf(id, c) : listOf(id, c) : undefined);
   if (!reader || !src) return { source: id, done: false, why: 'There is no such source.' };
   if (!src.enabled) return { source: id, done: false, why: 'This source is switched off.' };
   if (!forced && src.ran_at && Date.now() - Date.parse(src.ran_at) < GAP_HOURS * 3600000) return { source: id, done: false, why: 'This source was read less than ' + GAP_HOURS + ' hours ago.' };
+  if (!forced && every && src.ok_at && Date.now() - Date.parse(src.ok_at) < every * 86400000 - 2 * 3600000) return { source: id, done: false, why: 'This source is read every ' + every + ' days.' };
   const started = new Date().toISOString(), mark = (patch: Row) => rest('PATCH', 'sources?id=eq.' + id, patch, 'return=minimal');
   await mark({ ran_at: started });
   try {
