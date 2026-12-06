@@ -85,12 +85,22 @@
   };
 
   /* Feed ---------------------------------------------------------------------------- */
+  /* New preprints, from arXiv: the subject a visitor chose last is the one shown next time. */
+  function preSubject() { try { return window.localStorage.getItem('colloquy.preprints') || ''; } catch (e) { return ''; } }
+  function preprintRow(x) {
+    return '<li><a class="row__name" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' + (x.authors ? '<div class="row__sub">' + esc(x.authors) + '</div>' : '') +
+      '<div class="row__meta">' + esc([x.category, x.posted ? CQ.dateRange(x.posted) : ''].filter(Boolean).join(', ')) + '</div></li>';
+  }
+  CQ.changes['pre-subject'] = function (el) {
+    try { window.localStorage.setItem('colloquy.preprints', el.value); } catch (e) { /* it is only a convenience */ }
+    CQ.store.preprints({ subject: el.value }).then(function (pre) { var box = document.querySelector('[data-preprints]'); if (box) box.innerHTML = pre.list.map(preprintRow).join(''); });
+  };
   CQ.views.feed = {
     nav: 'feed',
     render: function (p) {
       var me = CQ.me, scope = me ? p.scope || (me.following ? 'following' : 'all') : 'all';
-      return Promise.all([CQ.store.feed({ scope: scope }), CQ.store.suggestions(4), CQ.store.communities()]).then(function (r) {
-        var posts = r[0], sugg = r[1], comms = r[2].filter(function (c) { return !c.joined; }).slice(0, 3);
+      return Promise.all([CQ.store.feed({ scope: scope }), CQ.store.suggestions(4), CQ.store.communities(), CQ.store.preprints({ subject: preSubject() })]).then(function (r) {
+        var posts = r[0], sugg = r[1], comms = r[2].filter(function (c) { return !c.joined; }).slice(0, 3), pre = r[3];
         function tab(s, label) { return '<a href="#/feed/' + s + '" aria-current="' + (scope === s) + '">' + label + '</a>'; }
         var scopes = me ? tab('following', 'Following') + tab('all', 'Everyone') + tab('institution', 'My institution') : tab('all', 'Everyone');
         var empty = scope === 'following' ? ['Nothing from the people you follow yet', 'Follow a few researchers, or switch to Everyone to see what is being posted.'] :
@@ -111,6 +121,10 @@
             (comms.length ? '<section><h2>Communities to join</h2><ul class="list list--tight">' + comms.map(function (c) {
               return '<li><a class="row__name" href="#/c/' + esc(c.id) + '">' + esc(c.name) + '</a><div class="row__sub">' + esc(c.description) + '</div><div class="row__meta">' + CQ.plural(c.memberCount, 'member', 'members') + '</div></li>';
             }).join('') + '</ul></section>' : '') +
+            (pre.list.length ? '<section class="preprints"><h2>New on arXiv</h2><label class="sr" for="pre-subject">Subject</label><select class="select select--quiet" id="pre-subject" data-change="pre-subject">' +
+              pre.subjects.map(function (x) { return '<option' + (x === pre.subject ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' +
+              '<ul class="list list--tight" data-preprints>' + pre.list.map(preprintRow).join('') + '</ul>' +
+              '<p class="row__meta">Read from <a href="https://arxiv.org/" target="_blank" rel="noopener">arXiv</a> every night. The Grove is not endorsed by arXiv.</p></section>' : '') +
           '</aside></div>';
       });
     }
@@ -165,7 +179,7 @@
   function pubHTML(x, mine) {
     var title = x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : esc(x.title);
     return '<li class="pub"><b>' + title + '</b>' + (x.authors ? '<div class="authors">' + esc(x.authors) + '</div>' : '') +
-      '<div class="where">' + esc([x.venue, x.year].filter(Boolean).join(', ')) + (x.cited_by ? (x.venue || x.year ? ', ' : '') + 'cited ' + CQ.num(x.cited_by) + ' times' : '') +
+      '<div class="where">' + (x.retracted ? '<span class="flag">Retracted</span> ' : '') + esc([x.venue, x.year].filter(Boolean).join(', ')) + (x.cited_by ? (x.venue || x.year ? ', ' : '') + 'cited ' + CQ.num(x.cited_by) + ' times' : '') +
       (mine ? ' <button class="linkbtn" type="button" data-act="pub-remove" data-id="' + esc(x.id) + '" style="font-size:var(--t-2);margin-left:8px">Remove</button>' : '') + '</div></li>';
   }
   var SOURCE = { openalex: 'your public record', scholar: 'Google Scholar' };
@@ -326,6 +340,18 @@
       .then(function (id) { CQ.closeModal(); CQ.go('#/i/' + id); CQ.toast('University added'); });
   };
 
+  /* Projects that UKRI funds at an institution, looked up in Gateway to Research when a visitor asks. Not kept. */
+  CQ.actions['projects-show'] = function (el) {
+    var box = el.closest('[data-projects]');
+    box.innerHTML = '<span class="muted">Looking them up.</span>';
+    CQ.store.find('gtr', el.dataset.name).then(function (d) {
+      var list = (d && d.results) || [];
+      box.innerHTML = !list.length ? '<span class="muted">Gateway to Research lists none under this name.</span>' :
+        '<ul class="projects">' + list.map(function (x) {
+          return '<li><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a><span>' + esc([x.funder, x.kind, x.start ? CQ.dateRange(x.start, x.end) : '', x.status].filter(Boolean).join(', ')) + '</span></li>';
+        }).join('') + '</ul><p class="muted">The newest ' + list.length + (d.total > list.length ? ' of ' + CQ.num(d.total) : '') + ', from <a href="' + esc(d.more || 'https://gtr.ukri.org/') + '" target="_blank" rel="noopener">UKRI Gateway to Research</a>.</p>';
+    }).catch(function (e) { box.innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+  };
   CQ.views.institution = {
     flush: true,
     render: function (p) {
@@ -344,6 +370,7 @@
             tab === 'publications' ? (posts.length ? '<div class="lib__list">' + posts.map(CQ.pubItemHTML).join('') + '</div>' : '<div class="empty"><b>No publications listed yet</b><p>Papers on the profiles of its members will appear here.</p></div>') :
             '<dl class="about"><dt>Type</dt><dd>' + esc(i.type || 'Institution') + '</dd><dt>Location</dt><dd>' + esc([i.city, i.country].filter(Boolean).join(', ') || 'Not listed') + '</dd>' +
               (i.website ? '<dt>Website</dt><dd><a href="' + esc(i.website) + '" target="_blank" rel="noopener">' + esc(i.website) + '</a></dd>' : '') +
+              (/^(United Kingdom|UK|England|Scotland|Wales|Northern Ireland)$/i.test(i.country || '') ? '<dt>Funded projects</dt><dd data-projects><button class="textbtn" type="button" data-act="projects-show" data-name="' + esc(i.name) + '">Show projects funded by UKRI</button></dd>' : '') +
               '<dt>About this page</dt><dd>This is not an official page of the institution. It is built from the people who list the institution on their profile, and nobody at the institution manages it yet. The colour is the institution’s own; its name and marks belong to it.</dd></dl>';
           return '<section class="hero hero--brand"' + CQ.brandStyle(i) + '><div class="hero__top"><p class="hero__context">' + esc(i.type || 'Institution') + (i.city ? ' in ' + esc(i.city) + (i.country ? ', ' + esc(i.country) : '') : '') + ((i.groups || []).length ? '<span class="pill">' + esc(i.groups[0]) + '</span>' : '') + '</p>' +
             '<div class="hero__actions">' + (i.isMine ? '<span class="btn btn--ghost" aria-disabled="true" style="cursor:default">' + CQ.icon('check') + 'Your institution</span>' : '<button class="btn btn--white" type="button" data-act="inst-mine" data-id="' + esc(i.id) + '">Make this my institution</button>') + '</div></div>' +

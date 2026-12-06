@@ -783,3 +783,33 @@ body { letter-spacing: -0.005em; }
 
 /* The code from the sign in email: large, spaced digits */
 .input--code { max-width: 14ch; font-size: var(--h-1); letter-spacing: 0.28em; font-variant-numeric: tabular-nums; padding: 10px 14px; }
+
+/* Entries from outside sources (SETUP.md, Sources): the credits under a list, a search of a source, and the marks. */
+.sources { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); font-size: var(--t-2); color: var(--grey); max-width: 860px; }
+.sources summary { cursor: pointer; color: var(--ink); font-weight: 500; }
+.sources ul { margin: 14px 0 12px; display: grid; gap: 10px; }
+.sources li { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 4px 20px; }
+.sources li a { color: var(--green); }
+.finder { margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--line); }
+.finder > h2 { font-size: var(--h-1); font-weight: 400; letter-spacing: -0.02em; margin-bottom: 18px; }
+.finder__form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: end; max-width: 760px; margin-bottom: 8px; }
+.finder__note { margin-top: 18px; font-size: var(--t-2); color: var(--grey); max-width: 70ch; }
+.finder .sources { margin-top: 24px; }
+.fill { margin-bottom: 22px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.fill__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; font-weight: 400; margin-bottom: 0; }
+.fill__list { display: grid; gap: 8px; margin: 0 0 16px; font-size: var(--t-2); }
+.fill__list li { display: grid; gap: 2px; }
+.fill__list .textbtn { text-align: left; color: var(--green); white-space: normal; }
+.fill__list span { color: var(--grey); }
+.flag { display: inline-block; padding: 1px 8px; border: 1px solid var(--warn); border-radius: 999px; color: var(--warn); font-size: var(--t-1); font-weight: 500; line-height: 1.5; }
+.preprints .select--quiet { width: 100%; margin: 12px 0 4px; font-size: var(--t-2); }
+.preprints .row__name { display: block; font-weight: 500; line-height: 1.35; }
+.preprints > .row__meta { margin-top: 12px; }
+.preprints > .row__meta a { text-decoration: underline; text-underline-offset: 3px; }
+.projects { display: grid; gap: 10px; margin-bottom: 10px; }
+.projects li { display: grid; gap: 2px; }
+.projects li a { color: var(--green); }
+.projects li span { color: var(--grey); font-size: var(--t-2); }
+@media (max-width: 720px) {
+  .sources li, .finder__form { grid-template-columns: minmax(0, 1fr); }
+}

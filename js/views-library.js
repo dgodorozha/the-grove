@@ -9,10 +9,11 @@
      the others share one. To add a kind (prizes, summer schools), add a line here: kind is the word
      it is stored under, by is what the form calls whoever offers it, and event: true is for a kind
      that happens on given days, so the form asks for them. detail and hint are what the form calls
-     the short line under an entry, where "Amount or length" would not suit. */
+     the short line under an entry, where "Amount or length" would not suit. find names an outside
+     source that the section can search (js/store.js, find). */
   var SECTIONS = [
     { key: 'conferences', label: 'Conferences', one: 'conference', href: '#/conferences', line: 'Where the field meets, when papers are due, and who from The Grove will be there' },
-    { key: 'journals', kind: 'journal', label: 'Journals', one: 'journal', by: 'Publisher', href: '#/opportunities/journals', line: 'Journals to send work to, and how each takes papers', detail: 'How it takes papers', hint: 'Rolling submissions, or a special issue' },
+    { key: 'journals', kind: 'journal', label: 'Journals', one: 'journal', by: 'Publisher', href: '#/opportunities/journals', line: 'Journals to send work to, and how each takes papers', detail: 'How it takes papers', hint: 'Rolling submissions, or a special issue', find: 'doaj' },
     { key: 'publications', label: 'Publications', one: 'publication', href: '#/publications', line: 'Papers from the profiles of people on The Grove' },
     { key: 'grants', kind: 'grant', label: 'Grants', one: 'grant', by: 'Funder', href: '#/opportunities/grants', line: 'Funding to apply for, soonest deadline first' },
     { key: 'hackathons', kind: 'hackathon', label: 'Hackathons', one: 'hackathon', by: 'Organiser', href: '#/opportunities/hackathons', line: 'Sprints and challenges to take part in', event: true },
@@ -41,13 +42,24 @@
     row.addEventListener('scroll', edge, { passive: true }); edge();
   }
 
+  /* Entries that nobody on The Grove typed in: where one came from, and under a list the credit each source
+     asks for with the day it was last read (SETUP.md, Sources). Only the sources with an entry in the list are named. */
+  function fromSource(f) { return 'From ' + (f.url ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>' : esc(f.name)); }
+  function credits(sources, list) {
+    var used = sources.filter(function (s) { return list.some(function (x) { return x.from && x.from.id === s.id; }); });
+    if (!used.length) return '';
+    return '<details class="sources"><summary>Where some of these come from</summary><ul>' + used.map(function (s) {
+      return '<li><a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.name) + '</a><span>' + esc(s.credit) + (s.ok_at ? ' Last read on ' + esc(CQ.dateRange(String(s.ok_at).slice(0, 10))) + '.' : '') + '</span></li>';
+    }).join('') + '</ul><p>The Grove reads these sources every night and has not checked their entries itself. The link on an entry leads to it at its source.</p></details>';
+  }
+
   /* Publications ------------------------------------------------------------------- */
   CQ.pubItemHTML = function (x) {
     var title = x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : esc(x.title);
     var o = x.owner;
     return '<article class="item"><div class="item__meta"><b>' + (x.year ? esc(x.year) : 'Undated') + '</b>' + (x.venue ? '<span>' + esc(x.venue) + '</span>' : '') + '</div>' +
       '<div class="item__main"><h2>' + title + '</h2>' + (x.authors ? '<p class="item__sub">' + esc(x.authors) + '</p>' : '') +
-      '<p class="item__foot"><span>On the profile of <a class="inst" href="#/u/' + esc(o.id) + '">' + esc(o.name) + '</a>' + (x.ownerSample ? ' (sample)' : '') + '</span>' +
+      '<p class="item__foot">' + (x.retracted ? '<span class="flag">Retracted</span>' : '') + '<span>On the profile of <a class="inst" href="#/u/' + esc(o.id) + '">' + esc(o.name) + '</a>' + (x.ownerSample ? ' (sample)' : '') + '</span>' +
       (x.cited_by ? '<span>Cited ' + CQ.num(x.cited_by) + (Number(x.cited_by) === 1 ? ' time' : ' times') + '</span>' : '') + '</p></div></article>';
   };
   var PQ = '', PSORT = 'new';
@@ -77,16 +89,16 @@
   CQ.inputs['pub-q'] = CQ.debounce(function (el) { PQ = el.value; pubList().then(function (html) { var b = document.getElementById('pub-list'); if (b) b.innerHTML = html; }); }, 160);
 
   /* Conferences ---------------------------------------------------------------------- */
-  function confItem(c) {
+  function confItem(c, base, area) {
     var going = c.going ? CQ.num(c.going) + ' going from The Grove' : 'Nobody from The Grove yet';
     /* What the conference says about sending in papers. Where a member gave only a day, the day is shown. */
     var due = c.deadline || (c.due ? CQ.dateRange(c.due) : '');
     var subs = due ? '<p class="item__due' + (c.closed ? ' is-closed' : '') + '"><b>' + (c.closed ? 'Submissions closed' : 'Submissions') + '</b> ' + esc(due) + '</p>' : '';
     /* One with no member's name on it was entered by The Grove from the conference's own site, on the day it says. */
-    var from = c.added_by ? '' : '<span>Listed by The Grove' + (c.checked ? ', checked ' + esc(CQ.dateRange(c.checked)) : '') + '</span>';
+    var from = c.added_by ? '' : c.from ? '<span>' + fromSource(c.from) + ', not checked by The Grove</span>' : '<span>Listed by The Grove' + (c.checked ? ', checked ' + esc(CQ.dateRange(c.checked)) : '') + '</span>';
     return '<article class="item" data-conf="' + esc(c.id) + '"><div class="item__meta"><b>' + esc(CQ.dateRange(c.start, c.end)) + '</b><span>' + esc(c.place || 'Place to be announced') + '</span></div>' +
       '<div class="item__main"><h2>' + esc(c.name) + '</h2>' + (c.full ? '<p class="item__sub">' + esc(c.full) + '</p>' : '') + subs +
-      '<p class="item__foot">' + (c.field ? '<span>' + esc(c.field) + '</span>' : '') + from +
+      '<p class="item__foot">' + (c.areaSlug && c.areaSlug !== area ? '<a href="' + base + '/in/' + encodeURIComponent(c.areaSlug) + '" data-area>' + esc(c.field) + '</a>' : '') + from +
         (c.url ? '<a class="arrow" href="' + esc(c.url) + '" target="_blank" rel="noopener">Conference website</a>' : '') +
         '<span data-going>' + going + '</span>' +
         (c.past ? '' : '<button class="textbtn" type="button" data-act="conf-going" data-id="' + esc(c.id) + '" aria-pressed="' + c.amGoing + '">' + (c.amGoing ? 'You are going' : 'I am going') + '</button>') +
@@ -97,17 +109,21 @@
     nav: 'opportunities',
     mount: showCurrent,
     render: function (p) {
-      var when = p.when === 'past' ? 'past' : 'upcoming';
-      return withCounts(CQ.store.conferences({ when: when })).then(function (r) {
-        var list = r[0];
-        function link(k, label) { return '<a href="#/conferences' + (k === 'past' ? '/past' : '') + '" aria-current="' + (when === k) + '">' + label + '</a>'; }
-        var tabs = link('upcoming', 'Upcoming') + link('past', 'Past');
-        var body = list.length ? list.map(confItem).join('') :
+      var when = p.when === 'past' ? 'past' : 'upcoming', area = CQ.slug(p.area), base = '#/conferences' + (when === 'past' ? '/past' : '');
+      return Promise.all([CQ.store.conferences({ when: when }), CQ.store.opportunityCounts(), CQ.store.conferenceAreas({ when: when }), CQ.store.sources('conferences'), CQ.store.conferenceAreas({ when: when === 'past' ? 'upcoming' : 'past' })]).then(function (r) {
+        var all = r[0], areas = r[2], list = area ? all.filter(function (c) { return c.areaSlug === area; }) : all;
+        /* An area chosen under Upcoming stays chosen under Past, even when nothing there has been held yet. */
+        var chosen = area ? (areas.concat(r[4]).filter(function (a) { return a.slug === area; })[0] || { name: p.area, slug: area }) : null;
+        if (chosen && !areas.some(function (a) { return a.slug === area; })) areas = areas.concat([{ name: chosen.name, slug: area, count: 0 }]);
+        function link(k, label) { return '<a href="#/conferences' + (k === 'past' ? '/past' : '') + (area ? '/in/' + encodeURIComponent(area) : '') + '" aria-current="' + (when === k) + '">' + label + '</a>'; }
+        var tabs = link('upcoming', 'Upcoming') + link('past', 'Past'), bar = areas.length > 1 ? areaBar(base, areas, area, all.length) : '';
+        var body = list.length ? list.map(function (c) { return confItem(c, base, area); }).join('') :
+          chosen ? '<div class="empty lib__empty"><b>No ' + (when === 'past' ? 'past' : 'upcoming') + ' conferences in ' + esc(chosen.name) + '</b><p>The other areas may have something.</p><a class="btn btn--line" href="' + base + '">Show all areas</a></div>' :
           '<div class="empty lib__empty"><b>' + (when === 'past' ? 'No past conferences listed' : 'No upcoming conferences listed') + '</b><p>Post one so that others can see who is going.</p>' + postBtn('conferences', 'Post a conference') + '</div>';
         return libraryHead('conferences', r[1]) +
-          '<div class="lib"><div class="lib__top lib__top--bare"><nav class="sidenav" aria-label="When">' + tabs + '</nav><div></div></div>' +
+          '<div class="lib"><div class="lib__top' + (bar ? ' lib__top--bar' : ' lib__top--bare') + '"><nav class="sidenav" aria-label="When">' + tabs + '</nav><div>' + bar + '</div></div>' +
           '<nav class="tabs only-narrow" aria-label="When">' + tabs + '</nav>' +
-          '<div class="lib__list">' + body + '</div></div>';
+          '<div class="lib__list">' + body + '</div>' + credits(r[3], list) + '</div>';
       });
     }
   };
@@ -124,7 +140,7 @@
     var interest = x.interested ? '<span data-interested>' + CQ.num(x.interested) + ' interested on The Grove</span>' : '';
     /* One with no owner was entered by The Grove from the funder's own page, on the day it says. */
     var from = o ? 'Shared by <a class="inst" href="#/u/' + esc(o.id) + '">' + esc(o.name) + '</a>' + (x.ownerSample ? ' (sample)' : '') :
-      'Listed by The Grove' + (x.checked ? ', checked ' + esc(CQ.dateRange(x.checked)) : '');
+      x.from ? fromSource(x.from) : 'Listed by The Grove' + (x.checked ? ', checked ' + esc(CQ.dateRange(x.checked)) : '');
     return '<article class="item" data-opp="' + esc(x.id) + '"><div class="item__meta"><b>' + esc(when) + '</b>' + (x.place ? '<span>' + esc(x.place) + '</span>' : '') + '</div>' +
       '<div class="item__main"><h2>' + title + '</h2>' + (x.funder ? '<p class="item__by">' + esc(x.funder) + '</p>' : '') + (x.about ? '<p class="item__sub">' + esc(x.about) + '</p>' : '') +
       '<p class="item__foot">' + (x.detail ? '<span>' + esc(x.detail) + '</span>' : '') +
@@ -150,7 +166,7 @@
       var cur = SECTIONS.filter(function (x) { return x.key === p.kind && x.kind; })[0];
       if (!cur) return CQ.views.conferences.render({});          /* the tab opens on Conferences */
       var when = p.when === 'closed' ? 'closed' : 'open', area = CQ.slug(p.area), base = cur.href + (when === 'closed' ? '/closed' : '');
-      return Promise.all([CQ.store.opportunities({ kind: cur.kind, when: when }), CQ.store.opportunityCounts(), CQ.store.opportunityAreas({ kind: cur.kind, when: when }), CQ.store.opportunityAreas({ kind: cur.kind, when: 'any' })]).then(function (r) {
+      return Promise.all([CQ.store.opportunities({ kind: cur.kind, when: when }), CQ.store.opportunityCounts(), CQ.store.opportunityAreas({ kind: cur.kind, when: when }), CQ.store.opportunityAreas({ kind: cur.kind, when: 'any' }), CQ.store.sources('opportunities'), cur.find ? CQ.store.sources(cur.find) : []]).then(function (r) {
         var all = r[0], areas = r[2], list = area ? all.filter(function (x) { return x.areaSlug === area; }) : all;
         /* An area chosen under Open stays chosen under Closed, even when nothing there has closed. */
         var chosen = area ? (areas.concat(r[3]).filter(function (a) { return a.slug === area; })[0] || { name: p.area, slug: area }) : null;
@@ -164,9 +180,33 @@
         return libraryHead(cur.key, r[1]) +
           '<div class="lib"><div class="lib__top' + (bar ? ' lib__top--bar' : ' lib__top--bare') + '"><nav class="sidenav" aria-label="Open or closed">' + tabs + '</nav><div>' + bar + '</div></div>' +
           '<nav class="tabs only-narrow" aria-label="Open or closed">' + tabs + '</nav>' +
-          '<div class="lib__list">' + body + '</div></div>';
+          '<div class="lib__list">' + body + '</div>' + credits(r[4], list) + (r[5].length && when === 'open' ? finder(cur, r[5][0]) : '') + '</div>';
       });
     }
+  };
+  /* Searching an outside source from a section: journals in DOAJ. What is found is shown and not kept. */
+  function finder(cur, source) {
+    return '<section class="finder"><h2>Search open access journals</h2><form class="finder__form" data-form="find-journals" novalidate>' +
+      '<label class="sr" for="find-q">Search ' + esc(source.name) + '</label><input class="input input--line" id="find-q" name="q" type="search" placeholder="A subject, a title or a publisher" autocomplete="off">' +
+      '<button class="btn btn--line" type="submit">Search ' + esc(source.name) + '</button></form><div class="lib__list" data-found aria-live="polite"></div>' +
+      '<p class="finder__note">' + esc(source.credit) + ' What is found is shown here and is not kept on The Grove.</p></section>';
+  }
+  function journalFound(j) {
+    var title = j.url ? '<a href="' + esc(j.url) + '" target="_blank" rel="noopener">' + esc(j.title) + '</a>' : esc(j.title);
+    return '<article class="item"><div class="item__meta"><b>' + esc(j.fees || 'Fees not stated') + '</b>' + (j.country ? '<span>' + esc(j.country) + '</span>' : '') + '</div>' +
+      '<div class="item__main"><h2>' + title + '</h2>' + (j.publisher ? '<p class="item__by">' + esc(j.publisher) + '</p>' : '') +
+      '<p class="item__foot">' + (j.subjects || []).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + (j.licence ? '<span>Licence: ' + esc(j.licence) + '</span>' : '') +
+        (j.doaj ? '<a class="arrow" href="' + esc(j.doaj) + '" target="_blank" rel="noopener">Its record in DOAJ</a>' : '') + '</p></div></article>';
+  }
+  CQ.forms['find-journals'] = function (form) {
+    var box = form.parentNode.querySelector('[data-found]'), q = form.elements.q.value.trim();
+    if (!q) { form.elements.q.focus(); return; }
+    box.innerHTML = '<p class="muted">Searching.</p>';
+    CQ.store.find('doaj', q).then(function (d) {
+      var list = (d && d.results) || [];
+      box.innerHTML = list.length ? list.map(journalFound).join('') + (d.total > list.length ? '<p class="muted">The first ' + list.length + ' of ' + CQ.num(d.total) + '. Add a word to narrow the search.</p>' : '') :
+        '<div class="empty lib__empty"><b>No journal matches that</b><p>Try a subject, or a word from the title.</p></div>';
+    }).catch(function (e) { box.innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; });
   };
   CQ.actions['opp-interest'] = function (el) { CQ.store.toggleInterested(el.dataset.id).then(function () { CQ.refresh(); }); };
   CQ.actions['opp-remove'] = function (el) {
@@ -254,7 +294,7 @@
     var o = x.owner, used = x.users ? 'Used by ' + CQ.num(x.users) + ' on The Grove' : 'Nobody on The Grove uses it yet';
     return '<article class="item" data-dataset="' + esc(x.id) + '"><div class="item__meta"><b>' + esc(x.kind || 'Dataset') + '</b><span>' + esc([x.format, x.size].filter(Boolean).join(', ')) + '</span></div>' +
       '<div class="item__main"><h2>' + title + '</h2>' + (x.about ? '<p class="item__sub">' + esc(x.about) + '</p>' : '') +
-      '<p class="item__foot"><span>Shared by <a class="inst" href="#/u/' + esc(o.id) + '">' + esc(o.name) + '</a>' + (x.ownerSample ? ' (sample)' : '') + (x.year ? ', ' + esc(x.year) : '') + '</span>' +
+      '<p class="item__foot"><span>' + (o ? 'Shared by <a class="inst" href="#/u/' + esc(o.id) + '">' + esc(o.name) + '</a>' + (x.ownerSample ? ' (sample)' : '') : x.from ? fromSource(x.from) : '') + (x.year ? ', ' + esc(x.year) : '') + '</span>' +
         (x.licence ? '<span>Licence: ' + esc(x.licence) + '</span>' : '') +
         (x.url ? '<a class="arrow" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open the data</a>' : '') +
         '<span data-users>' + used + '</span>' +
@@ -274,14 +314,16 @@
     nav: 'data',
     render: function (p) {
       DSORT = p.sort === 'used' ? 'used' : 'new';
-      return dataList().then(function (html) {
+      return Promise.all([dataList(), CQ.store.datasets({ listed: true }), CQ.store.sources('datasets')]).then(function (r) {
+        var html = r[0], listed = r[1];
         function link(k, label) { return '<a href="#/data' + (k === 'used' ? '/used' : '') + '" aria-current="' + (DSORT === k) + '">' + label + '</a>'; }
         var order = link('new', 'Newest') + link('used', 'Most used');
         return CQ.pageHead('Data', 'Datasets, benchmarks and corpora shared by people on The Grove', '<button class="btn" type="button" data-act="data-add">Share a dataset</button>') +
           '<div class="lib"><div class="lib__top"><nav class="sidenav" aria-label="Order">' + order + '</nav>' +
             '<div><label class="sr" for="dataq">Search data</label><input class="input input--line input--big" id="dataq" type="search" placeholder="Search by title, format or person" value="' + esc(DQ) + '" data-input="data-q"></div></div>' +
           '<nav class="tabs only-narrow" aria-label="Order">' + order + '</nav>' +
-          '<div id="data-list" class="lib__list">' + html + '</div></div>';
+          '<div id="data-list" class="lib__list">' + html + '</div>' +
+          (listed.length ? '<section class="finder"><h2>In use elsewhere</h2><div class="lib__list">' + listed.map(CQ.dataItemHTML).join('') + '</div>' + credits(r[2], listed) + '</section>' : '') + '</div>';
       });
     }
   };
@@ -295,6 +337,8 @@
     function options(list) { return list.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join(''); }
     CQ.modal('Share a dataset', '<p class="muted" style="margin-bottom:16px">The Grove lists the data and points to where it is kept. It does not store the files.</p>' +
       '<form data-form="data-add" novalidate>' +
+      '<div class="fill"><label class="field"><span>Fill in from a DOI, or search by words (optional)</span><span class="fill__row"><input class="input" name="lookup" placeholder="10.5281/zenodo.1234567" autocomplete="off">' +
+        '<button class="btn btn--line" type="button" data-act="data-fill">Look up</button></span></label><div data-fill-found aria-live="polite"></div></div>' +
       '<label class="field"><span>Title</span><input class="input" name="title" required autocomplete="off"></label>' +
       '<label class="field"><span>What it contains</span><textarea class="textarea" name="about" rows="3" placeholder="What was measured or collected, and how"></textarea></label>' +
       '<div class="formrow"><label class="field"><span>Kind</span><select class="select" name="kind">' + options(KINDS) + '</select></label>' +
@@ -305,8 +349,34 @@
       '<label class="field"><span>Year</span><input class="input" name="year" inputmode="numeric" value="' + new Date().getFullYear() + '"></label></div>' +
       '<button class="btn" type="submit">Share the dataset</button></form>');
   };
+  /* Filling the form from the record DataCite holds for a DOI. Words instead of a DOI give a few to choose from. */
+  var found = [];
+  function fillData(form, d) {
+    var f = form.elements;
+    function plain(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9.]/g, ''); }
+    function pick(select, value) { var hit = Array.prototype.filter.call(select.options, function (o) { return plain(o.value) === plain(value); })[0]; if (hit) select.value = hit.value; return !!hit; }
+    f.title.value = d.title || ''; f.about.value = d.about || ''; f.format.value = d.format || ''; f.size.value = d.size || ''; f.url.value = d.url || ''; if (d.year) f.year.value = d.year;
+    if (d.licence && !pick(f.licence, /^cc0/i.test(d.licence) ? 'CC0' : d.licence)) pick(f.licence, 'Other');
+    pick(f.kind, d.type === 'Software' ? 'Code' : 'Dataset');
+    form.querySelector('[data-fill-found]').innerHTML = '<p class="muted">Filled in from DataCite' + (d.publisher ? ', which has it from ' + esc(d.publisher) : '') + '. Check it before you share it.</p>';
+    f.title.focus();
+  }
+  CQ.actions['data-fill'] = function (el) {
+    var form = el.form, box = form.querySelector('[data-fill-found]'), q = form.elements.lookup.value.trim();
+    if (!q) { form.elements.lookup.focus(); return; }
+    box.innerHTML = '<p class="muted">Looking it up.</p>';
+    CQ.store.find('datacite', q).then(function (d) {
+      found = (d && d.results) || [];
+      if (!found.length) box.innerHTML = '<p class="muted">Nothing was found for that. Check the DOI, or fill in the form by hand.</p>';
+      else if (found.length === 1) fillData(form, found[0]);
+      else box.innerHTML = '<ul class="fill__list">' + found.map(function (x, i) { return '<li><button class="textbtn" type="button" data-act="data-fill-pick" data-i="' + i + '">' + esc(x.title) + '</button><span>' + esc([x.publisher, x.year].filter(Boolean).join(', ')) + '</span></li>'; }).join('') + '</ul>';
+    }).catch(function (e) { box.innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; });
+  };
+  CQ.actions['data-fill-pick'] = function (el) { var d = found[Number(el.dataset.i)]; if (d) fillData(el.form || el.closest('form'), d); };
   CQ.forms['data-add'] = function (form) {
     var f = form.elements, url = f.url.value.trim();
+    /* Enter in the box for a DOI looks it up and does not share the form as it stands. */
+    if (document.activeElement === f.lookup && f.lookup.value.trim()) { CQ.actions['data-fill'](form.querySelector('[data-act="data-fill"]')); return; }
     if (url && /^10\.\d{4,}\//.test(url)) url = 'https://doi.org/' + url;
     else if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
     CQ.store.addDataset({ title: f.title.value, about: f.about.value, kind: f.kind.value, licence: f.licence.value, format: f.format.value, size: f.size.value, url: url, year: f.year.value })

@@ -418,10 +418,63 @@
     dm('cv_4', 'p_rahul', 5 * D, 'Do you know a statistician who might want a postdoc in genomics? The advert went up today.');
     dm('cv_4', 'p_sofia', 5 * D - 60, 'I will pass it to two people in our department.');
 
+    /* Outside sources. On the hosted site a function reads each of these every night and keeps the entries current
+       (SETUP.md, Sources). This list is what the pages call each source and the credit they show for it; the same
+       rows go into the database through supabase/seed.sql. fills says which part of the site a source fills, and
+       'lookup' is one that is only searched when a visitor asks. A source that is off here starts switched off. */
+    var SOURCES_READ = '2026-12-06';
+    function source(id, name, url, fills, credit, off) { return { id: id, name: name, url: url, credit: credit, fills: fills, enabled: !off, ok_at: SOURCES_READ + 'T03:23:00.000Z', rows: 0, note: '' }; }
+    var sources = [
+      source('ccf_deadlines', 'CCF Deadlines', 'https://ccfddl.com/', 'conferences', 'Dates and deadlines of computer science conferences, from the open list kept by the contributors to CCF Deadlines (MIT licence).'),
+      source('hf_deadlines', 'Hugging Face AI Deadlines', 'https://huggingface.co/spaces/huggingface/ai-deadlines', 'conferences', 'Dates and deadlines of machine learning conferences, from the open list kept by Hugging Face and its contributors (MIT licence).'),
+      source('ukri', 'UKRI Funding Finder', 'https://www.ukri.org/opportunity/', 'opportunities', 'Funding opportunities from UK Research and Innovation, used under the licence CC BY-NC-SA 4.0.'),
+      source('grants_gov', 'Grants.gov', 'https://www.grants.gov/', 'opportunities', 'Funding opportunities from Grants.gov, where the government of the United States lists its grants.'),
+      source('eu_portal', 'EU Funding and Tenders Portal', 'https://ec.europa.eu/info/funding-tenders/opportunities/portal/', 'opportunities', 'Calls for proposals from the Funding and Tenders Portal of the European Commission.'),
+      source('jobs_ac_uk', 'jobs.ac.uk', 'https://www.jobs.ac.uk/', 'opportunities', 'Vacancies from the feeds of jobs.ac.uk. Each one links to the full advert there.', true),
+      source('arxiv', 'arXiv', 'https://arxiv.org/', 'preprints', 'New preprints from arXiv. Thank you to arXiv for use of its open access interoperability. The Grove is not endorsed by arXiv.'),
+      source('openalex', 'OpenAlex', 'https://openalex.org/', 'publications', 'Publications and citation counts from OpenAlex, an open index of research (CC0). Its marks for retracted papers come from the Retraction Watch database, which Crossref keeps open.'),
+      source('hf_datasets', 'Hugging Face Hub', 'https://huggingface.co/datasets', 'datasets', 'The datasets most in use on the Hugging Face Hub at the moment.'),
+      source('datacite', 'DataCite', 'https://datacite.org/', 'lookup', 'Details of data that has a DOI, from DataCite.'),
+      source('doaj', 'DOAJ', 'https://doaj.org/', 'lookup', 'Open access journals from the Directory of Open Access Journals, whose records are in the public domain (CC0).'),
+      source('gtr', 'UKRI Gateway to Research', 'https://gtr.ukri.org/', 'lookup', 'Projects funded by UK Research and Innovation, from Gateway to Research.')
+    ];
+    /* A few entries as the sources had them on the day above, so that the preview shows how they look. On the hosted
+       site these come from the sources themselves and change as they do. */
+    function from(src, key, row) { row.source = src; row.source_key = key; row.fetched_at = SOURCES_READ + 'T03:23:00.000Z'; return row; }
+    conferences.push(
+      from('ccf_deadlines', 'chi27', { id: 'x_ccf_chi27', name: 'CHI 2027', full: 'ACM Conference on Human Factors in Computing Systems', field: 'Human computer interaction', start: '2027-05-10', end: '2027-05-14', place: 'David L. Lawrence Convention Center, Pittsburgh, USA', url: 'https://chi2027.acm.org/', deadline: 'Paper 10 September 2026 (AoE)', due: '2026-09-10', checked: '', added_by: '' }),
+      from('ccf_deadlines', 'ccs27', { id: 'x_ccf_ccs27', name: 'CCS 2027', full: 'ACM Conference on Computer and Communications Security', field: 'Security', start: '2027-10-11', end: '2027-10-15', place: 'Atlanta, USA', url: 'https://www.sigsac.org/ccs/CCS2027/', deadline: 'Cycle 1: abstract 11 January 2027, paper 15 January 2027. Cycle 2: abstract 12 April 2027, paper 19 April 2027 (AoE)', due: '2027-04-19', checked: '', added_by: '' }),
+      from('hf_deadlines', 'cec2027', { id: 'x_hfd_cec2027', name: 'CEC 2027', full: 'IEEE Congress on Evolutionary Computation', field: 'Machine learning', start: '2027-07-25', end: '2027-07-28', place: 'Edinburgh, United Kingdom', url: 'http://ieeecec.org', deadline: 'Paper 15 January 2027 (AoE)', due: '2027-01-15', checked: '', added_by: '' })
+    );
+    function call(src, key, kind, area, title, funder, about, detail, place, closes, url) {
+      opps.push(from(src, key, { id: 'x_' + src.split('_')[0] + '_' + key.replace(/[^a-z0-9]+/g, '_').slice(0, 40), kind: kind, area: area, owner_id: '', title: title, funder: funder, about: about, detail: detail, place: place, closes: closes, start: '', end: '', url: url, checked: '', created_at: SOURCES_READ + 'T03:23:00.000Z' }));
+    }
+    call('ukri', 'engineering-biology-hubs', 'grant', 'All fields', 'Engineering Biology Programme: foundational technology hubs', 'UK Research and Innovation', 'Funding for a flagship interdisciplinary programme in engineering biology that builds foundational tools and platforms. Applicants must be at an organisation eligible for UKRI funding.', 'Up to £12,000,000. Opens 11 December 2026', 'United Kingdom', '2027-03-16', 'https://www.ukri.org/opportunity/engineering-biology-programme-foundational-technology-hubs/');
+    call('ukri', 'research-security-hub', 'grant', 'All fields', 'UKRI Research on Research Security Hub', 'UK Research and Innovation', 'Funding for a hub that brings researchers in the social sciences, science and security studies together with research administrators and technicians to address research security.', 'Up to £6,250,000. Opens 11 December 2026', 'United Kingdom', '2027-02-23', 'https://www.ukri.org/opportunity/ukri-research-on-research-security-hub/');
+    var preprints = [
+      ['Statistics', 'stat.ME', 'A preprint on methods for evaluating forecasts'], ['Statistics', 'stat.ML', 'A preprint on calibration under distribution shift'],
+      ['Computer science', 'cs.CL', 'A preprint on benchmarks for reasoning in language models'], ['Computer science', 'cs.LG', 'A preprint on learning with noisy labels'],
+      ['Economics', 'econ.EM', 'A preprint on inference with many instruments'], ['Quantitative finance', 'q-fin.RM', 'A preprint on measuring liquidity risk']
+    ].map(function (x, i) {
+      var archive = x[1].split('.')[0];
+      return from('arxiv', 'sample' + i, { id: 'x_arx_sample' + i, subject: x[0], title: x[2] + ' (sample)', authors: 'Sample entry', summary: 'On the hosted site this line is the opening of the abstract, and the title leads to the preprint on arXiv.', category: x[1], posted: SOURCES_READ, url: 'https://arxiv.org/list/' + archive + '/new' });
+    });
+    /* What a search of an outside source answers in the preview, where nothing is asked of anyone: one or two examples. */
+    var lookups = {
+      doaj: { total: 2, results: [
+        { title: 'Journal of Statistical Software (sample result)', publisher: 'Foundation for Open Access Statistics', country: 'US', subjects: ['Statistics'], fees: 'No publication fees', licence: 'CC BY', url: 'https://www.jstatsoft.org/', doaj: 'https://doaj.org/toc/1548-7660' },
+        { title: 'Journal of Machine Learning Research (sample result)', publisher: 'JMLR', country: 'US', subjects: ['Electronic computers. Computer science'], fees: 'No publication fees', licence: 'CC BY', url: 'https://www.jmlr.org/', doaj: 'https://doaj.org/toc/1533-7928' }] },
+      datacite: { results: [{ doi: '10.5281/zenodo.0000000', title: 'A dataset found by its DOI (sample result)', about: 'On the hosted site the title, the description, the year, the licence and the format are read from the record that DataCite holds for the DOI.', year: 2026, licence: 'CC BY 4.0', format: 'CSV', size: '', by: 'Sample entry', publisher: 'Zenodo', type: 'Dataset', url: 'https://doi.org/10.5281/zenodo.0000000' }] },
+      gtr: { organisation: '', total: 2, more: 'https://gtr.ukri.org/', results: [
+        { title: 'A project funded by UKRI (sample result)', funder: 'EPSRC', status: 'Active', kind: 'Research Grant', start: '2025-10-01', end: '2028-09-30', url: 'https://gtr.ukri.org/' },
+        { title: 'A second project (sample result)', funder: 'ESRC', status: 'Active', kind: 'Fellowship', start: '2026-01-01', end: '2028-12-31', url: 'https://gtr.ukri.org/' }] }
+    };
+
     return {
       version: 2, meId: null, profiles: profiles, pubs: pubs, institutions: institutions, follows: follows, posts: posts, comments: comments,
       communities: communities, memberships: memberships, cmessages: cm, conversations: conversations, dms: dms, conferences: conferences, attending: [],
-      labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, nearbyNotify: false
+      labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, nearbyNotify: false,
+      sources: sources, preprints: preprints, lookups: lookups
     };
   };
 })();

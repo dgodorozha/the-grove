@@ -45,8 +45,8 @@
       rows: function (db) { return db.meId && db.nearbyNotify ? [{ profile_id: db.meId, nearby_notify: true }] : []; },
       build: function (db, rows) { db.nearbyNotify = rows.some(function (r) { return r.profile_id === db.meId && r.nearby_notify; }); } }),
     pairTable('follows', 'follower_id', 'followed_id', 'follows'),
-    table('publications', { id: 's', profile_id: 's', title: 's', authors: 's', venue: 's', year: 'n', cited_by: 'n', doi: 's', url: 's', source: 's' },
-      { parent: ['profile_id', 'profiles'], rows: function (db) { return db.pubs; }, build: function (db, rows) { db.pubs = rows; } }),
+    table('publications', { id: 's', profile_id: 's', title: 's', authors: 's', venue: 's', year: 'n', cited_by: 'n', doi: 's', url: 's', source: 's', retracted: 'b' },
+      { ro: ['retracted'], parent: ['profile_id', 'profiles'], rows: function (db) { return db.pubs; }, build: function (db, rows) { db.pubs = rows; } }),
     table('labs', { id: 's', kind: 's', name: 's', institution_id: 'fk', brand: 's', brand_fg: 's', focus: 's', about: 's', website: 's', lead_id: 'fk', sample: 'b', added_by: 'fk', created_at: 't' },
       { ro: ['sample'], rows: function (db) { return vals(db.labs); }, build: function (db, rows) { db.labs = byId(rows); } }),
     pairTable('lab_members', 'lab_id', 'profile_id', 'labMembers', ['lab_id', 'labs']),
@@ -65,12 +65,16 @@
     table('channel_messages', { id: 's', channel_id: 's', author_id: 's', body: 's', created_at: 't' }, { parent: ['channel_id', 'channels'], live: true, rows: function (db) { return db.cmessages; }, build: function (db, rows) { db.cmessages = rows; } }),
     table('conversations', { id: 's', a: 's', b: 's' }, { mine: true, live: true, rows: function (db) { return db.conversations; }, build: function (db, rows) { db.conversations = rows; } }),
     table('direct_messages', { id: 's', conversation_id: 's', sender_id: 's', body: 's', created_at: 't', read_at: 't' }, { mine: true, live: true, parent: ['conversation_id', 'conversations'], rows: function (db) { return db.dms; }, build: function (db, rows) { db.dms = rows; } }),
-    table('conferences', { id: 's', name: 's', full: 's', field: 's', start: 'd', end: 'd', place: 's', url: 's', deadline: 's', due: 'd', checked: 'd', added_by: 'fk' }, { rows: function (db) { return db.conferences; }, build: function (db, rows) { db.conferences = rows; } }),
+    /* The outside sources, and what they fill. The pages read these and never write them: the function called
+       sources does (SETUP.md, Sources). source, source_key and fetched_at on an entry are its doing too. */
+    table('sources', { id: 's', name: 's', url: 's', credit: 's', fills: 's', enabled: 'b', ok_at: 't', rows: 'n', note: 's' }, { rows: function (db) { return db.sources; }, build: function (db, rows) { db.sources = rows; } }),
+    table('preprints', { id: 's', subject: 's', title: 's', authors: 's', summary: 's', category: 's', posted: 'd', url: 's', source: 'fk' }, { rows: function (db) { return db.preprints; }, build: function (db, rows) { db.preprints = rows; } }),
+    table('conferences', { id: 's', name: 's', full: 's', field: 's', start: 'd', end: 'd', place: 's', url: 's', deadline: 's', due: 'd', checked: 'd', added_by: 'fk', source: 'fk', source_key: 's', fetched_at: 't' }, { ro: ['source', 'source_key', 'fetched_at'], rows: function (db) { return db.conferences; }, build: function (db, rows) { db.conferences = rows; } }),
     pairTable('conference_attendees', 'conference_id', 'profile_id', 'attending', ['conference_id', 'conferences']),
-    table('opportunities', { id: 's', kind: 's', area: 's', owner_id: 'fk', title: 's', funder: 's', about: 's', detail: 's', place: 's', closes: 'd', start: 'd', end: 'd', url: 's', checked: 'd', created_at: 't' },
-      { ro: ['checked'], rows: function (db) { return db.opps; }, build: function (db, rows) { db.opps = rows; } }),
+    table('opportunities', { id: 's', kind: 's', area: 's', owner_id: 'fk', title: 's', funder: 's', about: 's', detail: 's', place: 's', closes: 'd', start: 'd', end: 'd', url: 's', checked: 'd', created_at: 't', source: 'fk', source_key: 's', fetched_at: 't' },
+      { ro: ['checked', 'source', 'source_key', 'fetched_at'], rows: function (db) { return db.opps; }, build: function (db, rows) { db.opps = rows; } }),
     pairTable('opportunity_interest', 'opportunity_id', 'profile_id', 'oppUsers', ['opportunity_id', 'opportunities']),
-    table('datasets', { id: 's', owner_id: 's', kind: 's', title: 's', about: 's', format: 's', size: 's', licence: 's', year: 'n', url: 's', created_at: 't' }, { rows: function (db) { return db.datasets; }, build: function (db, rows) { db.datasets = rows; } }),
+    table('datasets', { id: 's', owner_id: 's', kind: 's', title: 's', about: 's', format: 's', size: 's', licence: 's', year: 'n', url: 's', created_at: 't', source: 'fk', source_key: 's', fetched_at: 't' }, { ro: ['source', 'source_key', 'fetched_at'], rows: function (db) { return db.datasets; }, build: function (db, rows) { db.datasets = rows; } }),
     pairTable('dataset_users', 'dataset_id', 'profile_id', 'datasetUsers', ['dataset_id', 'datasets'])
   ];
   function byName(n) { return T.filter(function (t) { return t.name === n; })[0]; }
@@ -130,7 +134,7 @@
   }
   function emptyDb() {
     return { version: 2, meId: null, profiles: {}, pubs: [], institutions: {}, follows: [], posts: [], comments: [], communities: {}, memberships: [], cmessages: [], conversations: [], dms: [],
-      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], nearbyNotify: false };
+      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], nearbyNotify: false, sources: [], preprints: [] };
   }
   function note(rows) { rows.forEach(function (r) { if (r.created_at && r.created_at > newest) newest = r.created_at; }); }
   /* Everything: the public tables for anyone, and for a member their own conversations and settings as well. */
@@ -427,6 +431,18 @@
     /* Whether an address is one of The Grove's own cover photos, so that nothing else is ever shown as one. */
     isCover: function (url) { url = String(url || ''); return !/["'<>\s]/.test(url) && (inStorage(url) || atCloudinary(url)); },
     /* Where new photos go: 'cloudinary' once it is connected, the project's own storage until then. */
-    photosAt: function () { return site.photos ? 'cloudinary' : 'storage'; }
+    photosAt: function () { return site.photos ? 'cloudinary' : 'storage'; },
+    /* Asks the sources function to look something up in an outside source, for a page that wants it now. */
+    find: function (what, q) {
+      var sorry = 'That could not be looked up just now. Try again in a moment.';
+      return sb.functions.invoke('sources?find=' + encodeURIComponent(what) + '&q=' + encodeURIComponent(q), { method: 'GET' }).then(function (r) {
+        if (!r.error) return r.data || {};
+        var answer = r.error.context;
+        if (r.error.name === 'FunctionsHttpError' && answer && typeof answer.json === 'function') {
+          return answer.json().then(function (d) { return d && d.error ? String(d.error) : sorry; }, function () { return sorry; }).then(function (said) { throw fail({ message: '' }, said); });
+        }
+        throw fail({ message: 'network' }, sorry);
+      });
+    }
   };
 })();

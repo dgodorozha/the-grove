@@ -17,7 +17,8 @@ A community for academics, researchers and staff. The site is a set of static fi
 - Opportunities: one tab with a section each for conferences, journals, publications, grants, hackathons, fellowships and positions. A conference shows when papers are due and who is going, and the others who is interested. Post an opportunity opens one form for every kind, and choosing Opportunity in the feed leads to the same form
 - Conferences opens with 22 conferences in machine learning and neighbouring fields, each with its days, its place and its deadline for papers, and Journals with two journals that take papers all year
 - A bar in Grants, Hackathons, Fellowships and Positions that selects an area, such as Writing. Grants opens with nine grants and fellowships for writers
-- Data: datasets, benchmarks and corpora that members share, with format, licence, link and who uses them
+- Data: datasets, benchmarks and corpora that members share, with format, licence, link and who uses them. A DOI fills the form in from DataCite, and the data most in use on the Hugging Face Hub is listed below what members share
+- Outside sources: on the hosted site, conferences, funding calls, new preprints from arXiv, citation counts and retraction marks are read every night from where they are published, and each entry says where it came from. Journals can be searched in DOAJ, and an institution in the United Kingdom can show its projects funded by UKRI
 - Analytics: figures for a member's own work and for the network, counted from what is on The Grove
 - Direct messages, one to one
 - Nearby, shown as coming soon
@@ -60,6 +61,8 @@ The site appears at `https://YOUR-ACCOUNT.github.io/the-grove/` a few minutes la
 | `supabase/schema.sql` | The tables and the rules about who may read and change what |
 | `supabase/seed.sql` | What the hosted site lists itself, written from `js/seed.js` |
 | `supabase/functions/photos/index.ts` | The function on the project that keeps members' photos at Cloudinary. It is deployed to the project and is not loaded by the site |
+| `supabase/functions/sources/index.ts` | The function on the project that reads the outside sources every night and answers the searches of DOAJ, DataCite and Gateway to Research |
+| `supabase/schedule.sql` | The nightly job that asks the function for each source |
 | `SETUP.md` | What is set up for real accounts, and what is left to do |
 | `js/seed.js` | The universities and their colours, the conferences, and the sample researchers with their groups and labs, data, opportunities, posts, communities and messages |
 | `js/importers.js` | OpenAlex and registry lookups, and the Google Scholar file readers |
@@ -100,7 +103,9 @@ The conferences are the lines that begin `conf(` in the same file. Each has its 
 
 On the hosted site these lines live in the database. After changing them, write `supabase/seed.sql` again from `js/seed.js` and run it in the project's SQL Editor: it updates what The Grove lists and touches nothing that members have added.
 
-An area is whatever is written in the area of an opportunity. The bar lists every area in use, so a new area appears in it as soon as something is filed under it.
+Entries can also come from outside sources, which nobody types in: `SETUP.md`, Outside sources, lists them and says how to switch one off. In the preview a few such entries are shown as they were on the day called `SOURCES_READ` in `js/seed.js`, the searches answer with examples, and the preprints are placeholders. The names and credits of the sources are the lines that begin `source(` in the same file.
+
+An area is whatever is written in the area of an opportunity or a conference. The bar lists every area in use, so a new area appears in it as soon as something is filed under it.
 
 ## Adding a kind of opportunity
 
@@ -113,4 +118,4 @@ The sections of the Opportunities tab are the list called `SECTIONS` at the top 
 - Signing in is by a code sent to the member's email address, and through orcid.org once that is set up. There are no passwords.
 - Email addresses are kept by Supabase Auth and are in none of the tables the site reads.
 - The photo across the top of a profile goes to the project's file storage, in a folder that only its owner can write to. Once a Cloudinary key is on the project (`SETUP.md`, More room for photos), photos go to Cloudinary instead, through a function that checks who is asking, and each member has one photo there. Removing an account removes the photo first, then the profile and everything attached to it.
-- The hosted site has no invented people. It starts with the universities, the conferences and the listed grants.
+- The hosted site has no invented people. It starts with the universities, the conferences and the listed grants, and fills the rest of Opportunities from the outside sources.

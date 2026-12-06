@@ -251,6 +251,51 @@ create table if not exists public.settings (
   value text not null default '' check (char_length(value) <= 500)
 );
 
+-- Outside sources (see SETUP.md, Sources). The function called sources reads each of them and keeps the copy here
+-- current. A row in this table is one source: what it is called, the credit the pages show, whether it is switched
+-- on, and when it was last read. config holds anything the function should do differently for it, and note what
+-- went wrong the last time, if anything did. Nobody but the project's own function changes these rows.
+create table if not exists public.sources (
+  id      text primary key check (id ~ '^[a-z0-9_]{2,40}$'),
+  name    text not null check (char_length(name) between 1 and 80),
+  url     text not null default '' check (char_length(url) <= 300),
+  credit  text not null default '' check (char_length(credit) <= 400),
+  fills   text not null default '' check (char_length(fills) <= 40),
+  enabled boolean not null default true,
+  config  jsonb not null default '{}'::jsonb,
+  ran_at  timestamptz,
+  ok_at   timestamptz,
+  rows    integer not null default 0,
+  note    text not null default '' check (char_length(note) <= 500)
+);
+-- New preprints, a few for each subject, replaced as the source announces more.
+create table if not exists public.preprints (
+  id         text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
+  subject    text not null default '' check (char_length(subject) <= 60),
+  title      text not null check (char_length(title) between 1 and 500),
+  authors    text not null default '' check (char_length(authors) <= 400),
+  summary    text not null default '' check (char_length(summary) <= 500),
+  category   text not null default '' check (char_length(category) <= 40),
+  posted     date,
+  url        text not null default '' check (char_length(url) <= 600),
+  source     text references public.sources (id) on delete cascade,
+  source_key text not null default '',
+  fetched_at timestamptz
+);
+-- A conference, an opportunity or a dataset that came from a source says which, under what name the source knows
+-- it, and when it was last read there. One that The Grove or a member listed has no source. A dataset from a
+-- source has no owner. A publication can be marked as retracted, which only the function does.
+do $$ declare t text; begin
+  foreach t in array array['conferences', 'opportunities', 'datasets'] loop
+    execute format('alter table public.%I add column if not exists source text references public.sources (id) on delete cascade', t);
+    execute format('alter table public.%I add column if not exists source_key text not null default %L', t, '');
+    execute format('alter table public.%I add column if not exists fetched_at timestamptz', t);
+    execute format('create index if not exists %I on public.%I (source) where source is not null', t || '_source_idx', t);
+  end loop;
+end $$;
+alter table public.datasets alter column owner_id drop not null;
+alter table public.publications add column if not exists retracted boolean not null default false;
+
 -- 2. Helpers ------------------------------------------------------------------------------------------------
 -- They are kept in their own schema, which the API does not expose, so none of them can be called from outside.
 
@@ -314,13 +359,14 @@ create trigger check_orcid before insert or update on public.profiles for each r
 do $$ declare t text; begin
   foreach t in array array['institutions', 'profiles', 'member_settings', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments',
     'communities', 'channels', 'memberships', 'channel_messages', 'conversations', 'direct_messages', 'conferences', 'conference_attendees',
-    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'settings'] loop
+    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'settings', 'sources', 'preprints'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from anon, authenticated', t);
   end loop;
   -- what anyone can read
   foreach t in array array['institutions', 'profiles', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments', 'communities', 'channels',
-    'memberships', 'channel_messages', 'conferences', 'conference_attendees', 'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'settings'] loop
+    'memberships', 'channel_messages', 'conferences', 'conference_attendees', 'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'settings',
+    'sources', 'preprints'] loop
     execute format('grant select on table public.%I to anon, authenticated', t);
     execute format('drop policy if exists "Anyone can read" on public.%I', t);
     execute format('create policy "Anyone can read" on public.%I for select to anon, authenticated using (true)', t);
@@ -336,11 +382,19 @@ do $$ declare t text; begin
 end $$;
 grant usage on schema public to anon, authenticated;
 grant select on table public.member_settings, public.conversations, public.direct_messages to authenticated;
+-- A paper: a member sets these columns and no others, so the mark that says a paper has been retracted is set only
+-- by the sources function.
+revoke insert, update on table public.publications from authenticated;
+grant insert (id, profile_id, title, authors, venue, year, cited_by, doi, url, source, created_at) on table public.publications to authenticated;
+grant update (title, authors, venue, year, cited_by, doi, url, source) on table public.publications to authenticated;
 -- The settings are written by the project's own functions, with the project's own key, and by nobody else.
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant usage on schema public to service_role;
     grant select, insert, update, delete on table public.settings to service_role;
+    -- and what the sources function reads and keeps current
+    grant select, insert, update, delete on table public.sources, public.preprints, public.conferences, public.opportunities, public.datasets, public.publications to service_role;
+    grant select, update on table public.profiles to service_role;
   end if;
 end $$;
 -- A profile: a member sets these columns and no others, so the account it belongs to, the sample mark and the
@@ -404,17 +458,17 @@ declare
     ['direct_messages', 'Only the two people in it can read a message', 'select', 'private.in_conversation(conversation_id)', ''],
     ['direct_messages', 'A member sends as themselves, in their own conversation', 'insert', '', 'sender_id = (select private.me()) and private.in_conversation(conversation_id) and read_at is null'],
     ['direct_messages', 'The person a message was sent to marks it as read', 'update', 'private.in_conversation(conversation_id) and sender_id <> (select private.me())', 'private.in_conversation(conversation_id) and sender_id <> (select private.me())'],
-    ['conferences', 'A member adds a conference', 'insert', '', 'added_by = (select private.me()) and checked is null'],
+    ['conferences', 'A member adds a conference', 'insert', '', 'added_by = (select private.me()) and checked is null and source is null'],
     ['conferences', 'Whoever added a conference removes it', 'delete', 'added_by = (select private.me())', ''],
     ['conference_attendees', 'A member says they are going', 'insert', '', 'profile_id = (select private.me())'],
     ['conference_attendees', 'A member says they are not going', 'delete', 'profile_id = (select private.me())', ''],
-    ['opportunities', 'A member posts an opportunity', 'insert', '', 'owner_id = (select private.me()) and checked is null'],
-    ['opportunities', 'A member changes what they posted', 'update', 'owner_id = (select private.me())', 'owner_id = (select private.me()) and checked is null'],
+    ['opportunities', 'A member posts an opportunity', 'insert', '', 'owner_id = (select private.me()) and checked is null and source is null'],
+    ['opportunities', 'A member changes what they posted', 'update', 'owner_id = (select private.me())', 'owner_id = (select private.me()) and checked is null and source is null'],
     ['opportunities', 'A member removes what they posted', 'delete', 'owner_id = (select private.me())', ''],
     ['opportunity_interest', 'A member shows interest as themselves', 'insert', '', 'profile_id = (select private.me())'],
     ['opportunity_interest', 'A member takes back their interest', 'delete', 'profile_id = (select private.me())', ''],
-    ['datasets', 'A member shares a dataset', 'insert', '', 'owner_id = (select private.me())'],
-    ['datasets', 'A member changes their own dataset', 'update', 'owner_id = (select private.me())', 'owner_id = (select private.me())'],
+    ['datasets', 'A member shares a dataset', 'insert', '', 'owner_id = (select private.me()) and source is null'],
+    ['datasets', 'A member changes their own dataset', 'update', 'owner_id = (select private.me())', 'owner_id = (select private.me()) and source is null'],
     ['datasets', 'A member removes their own dataset', 'delete', 'owner_id = (select private.me())', ''],
     ['dataset_users', 'A member says they use a dataset', 'insert', '', 'profile_id = (select private.me())'],
     ['dataset_users', 'A member says they no longer use it', 'delete', 'profile_id = (select private.me())', '']

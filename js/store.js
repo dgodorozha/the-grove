@@ -43,6 +43,10 @@
     var ours = {};
     fresh.conferences.forEach(function (c) { ours[c.id] = c; });
     d.conferences = fresh.conferences.concat((d.conferences || []).filter(function (c) { return c.added_by && !ours[c.id]; }));
+    /* What outside sources fill is taken from the seed each time too. On the hosted site it comes from the sources
+       themselves; the preview shows a few entries as they were when it was put together. */
+    d.sources = fresh.sources; d.preprints = fresh.preprints; d.lookups = fresh.lookups;
+    d.datasets = (d.datasets || []).filter(function (x) { return x.owner_id; }).concat(fresh.datasets.filter(function (x) { return !x.owner_id; }));
     return d;
   }
   /* Hosted mode: a change is sent to the database when it is saved, and whatever is answered next waits
@@ -96,11 +100,16 @@
   }
   /* Opportunities as the pages show them. One with no owner was listed by The Grove itself.
      when: 'closed' for what is over, 'any' for everything, otherwise what is open or still to come. */
+  /* The outside source an entry came from, if it came from one. */
+  function fromOf(x) {
+    var s = x.source && (db.sources || []).filter(function (y) { return y.id === x.source; })[0];
+    return s ? { id: s.id, name: s.name, url: s.url } : null;
+  }
   function oppList(opts) {
     var m = me(), today = new Date().toISOString().slice(0, 10);
     var list = db.opps.filter(function (x) { return (!x.owner_id || db.profiles[x.owner_id]) && (!opts.kind || x.kind === opts.kind); }).map(function (x) {
       var v = clone(x), o = x.owner_id ? db.profiles[x.owner_id] : null, last = x.end || x.start || x.closes;
-      v.owner = o ? lite(o) : null; v.ownerSample = !!(o && o.sample);
+      v.owner = o ? lite(o) : null; v.ownerSample = !!(o && o.sample); v.from = fromOf(x);
       v.area = x.area || ''; v.areaSlug = CQ.slug(x.area);
       v.interested = db.oppUsers.filter(function (u) { return u[0] === x.id; }).length;
       v.amInterested = !!m && has(db.oppUsers, x.id, m.id);
@@ -581,6 +590,7 @@
         v.mine = !!m && c.added_by === m.id;
         /* Submissions are closed from the day after the last day a paper could be sent in. */
         v.closed = !!c.due && c.due < today;
+        v.from = fromOf(c); v.area = c.field || ''; v.areaSlug = CQ.slug(c.field);
         return v;
       }).filter(function (c) { return opts.when === 'past' ? c.past : !c.past; });
       list.sort(function (a, b) {
@@ -588,6 +598,19 @@
         return opts.when === 'past' ? (x < y ? 1 : -1) : (x > y ? 1 : x < y ? -1 : a.name.localeCompare(b.name));
       });
       return ok(list);
+    },
+    /* The areas that conferences are filed under, for the bar: each with how many it holds. */
+    conferenceAreas: function (opts) {
+      return store.conferences(opts).then(function (list) {
+        var by = {}, out = [];
+        list.forEach(function (c) {
+          if (!c.areaSlug) return;
+          if (!by[c.areaSlug]) out.push(by[c.areaSlug] = { name: c.area, slug: c.areaSlug, count: 0 });
+          by[c.areaSlug].count++;
+        });
+        out.sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+        return out;
+      });
     },
     toggleGoing: function (id) {
       var m = needMe();
@@ -660,23 +683,50 @@
     datasets: function (opts) {
       opts = opts || {};
       var m = me();
+      /* listed: true gives the data that an outside source lists, which nobody on The Grove shared. */
       var list = db.datasets.filter(function (x) {
         var owner = db.profiles[x.owner_id];
-        if (!owner) return false;
+        if (opts.listed ? !(x.source && !x.owner_id) : !owner) return false;
         if (opts.ownerId && x.owner_id !== opts.ownerId) return false;
-        return !opts.q || matches([x.title, x.about, x.kind, x.format, x.licence, owner.name].join(' '), opts.q);
+        return !opts.q || matches([x.title, x.about, x.kind, x.format, x.licence, owner ? owner.name : ''].join(' '), opts.q);
       }).map(function (x) {
         var v = clone(x), o = db.profiles[x.owner_id];
-        v.owner = lite(o); v.ownerSample = !!o.sample;
+        v.owner = o ? lite(o) : null; v.ownerSample = !!(o && o.sample); v.from = fromOf(x);
         v.users = db.datasetUsers.filter(function (u) { return u[0] === x.id; }).length;
         v.iUse = !!m && has(db.datasetUsers, x.id, m.id);
         v.mine = !!m && x.owner_id === m.id;
         return v;
       });
-      list.sort(opts.sort === 'used' ?
+      function reach(x) { return parseInt(String(x.size || '').replace(/[^0-9 ]/g, ''), 10) || 0; }   /* '12,345 downloads, 67 likes' */
+      list.sort(opts.listed ? function (a, b) { return reach(b) - reach(a) || a.title.localeCompare(b.title); } : opts.sort === 'used' ?
         function (a, b) { return b.users - a.users || (a.created_at < b.created_at ? 1 : -1); } :
         function (a, b) { return a.created_at < b.created_at ? 1 : -1; });
       return ok(list);
+    },
+    /* New preprints: the subjects there are, and the newest in one of them (the first if none is named). */
+    preprints: function (opts) {
+      opts = opts || {};
+      var all = db.preprints || [], subjects = [];
+      all.forEach(function (x) { if (x.subject && subjects.indexOf(x.subject) === -1) subjects.push(x.subject); });
+      subjects.sort();
+      var subject = subjects.indexOf(opts.subject) !== -1 ? opts.subject : subjects[0] || '';
+      var list = all.filter(function (x) { return x.subject === subject; }).map(function (x) { var v = clone(x); v.from = fromOf(x); return v; });
+      list.sort(function (a, b) { return (b.posted || '') < (a.posted || '') ? -1 : (b.posted || '') > (a.posted || '') ? 1 : a.title.localeCompare(b.title); });
+      return ok({ subjects: subjects, subject: subject, list: list.slice(0, opts.limit || 6), source: fromOf({ source: 'arxiv' }) });
+    },
+    /* The outside sources that fill one part of the site ('conferences', 'opportunities', 'datasets', 'preprints'),
+       or one source by its name, with the credit each asks for and when it was last read. */
+    sources: function (fills) {
+      return ok((db.sources || []).filter(function (x) { return x.enabled && (x.fills === fills || x.id === fills); }).map(clone));
+    },
+    /* Looks something up in an outside source at the moment it is asked for: journals ('doaj'), data by DOI or by
+       words ('datacite'), projects funded by UKRI ('gtr'). The preview answers with an example. */
+    find: function (what, q) {
+      q = String(q || '').trim();
+      if (q.length < 2) return Promise.reject(new Error('Type something to look for.'));
+      if (backend) return backend.find(what, q);
+      var sample = (db.lookups || {})[what];
+      return sample ? ok(clone(sample)) : Promise.reject(new Error('That cannot be looked up here.'));
     },
     addDataset: function (d) {
       var m = needMe(), title = String(d.title || '').trim();

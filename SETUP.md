@@ -7,9 +7,10 @@ The site is published on GitHub Pages. Accounts, profiles, posts and messages ar
 The Supabase side was set up on 30 November 2026.
 
 - **The project.** It is called `colloquy`, in the Colloquy organisation, in London (`eu-west-2`): the names they were given before the site became The Grove. No visitor sees either, and both can be changed in Supabase's own settings. Its address is `https://rghvwlupjvbtznqrzpgc.supabase.co`.
-- **The tables and the rules.** `supabase/schema.sql` has been run: 23 tables, with row level security switched on for every one of them.
+- **The tables and the rules.** `supabase/schema.sql` has been run: 25 tables, with row level security switched on for every one of them.
 - **What The Grove lists itself.** `supabase/seed.sql` has been run: the 8 universities, the 9 grants for writers and, since 6 December 2026, 22 conferences with their deadlines for papers and two journals. On that day the table of conferences gained three columns (`deadline`, `due` and `checked`) and the rule that only The Grove sets the day of checking. It adds no invented people, so the hosted site starts with no members.
 - **Photos.** The storage bucket for the photos across the top of profiles is there, with its rules. So is the function that keeps photos at Cloudinary instead, which waits for a Cloudinary key (see More room for photos, below).
+- **Outside sources.** Since 6 December 2026 the function `sources` is on the project and a job in the database runs it every night. It fills conferences, funding calls, preprints and data from the sources listed under Outside sources below.
 - **The site.** `js/config.js` says `mode: 'supabase'` and holds the project's address and its publishable key. The publishable key is meant to be public: what anyone may read or change is decided by the rules in `schema.sql`. Never put a secret key (`sb_secret_`) or a `service_role` key in the site.
 - **The repository.** The files were pushed to `dgodorozha/the-grove` on GitHub on 1 December 2026, `js/config.js` among them, as it is.
 
@@ -111,6 +112,31 @@ Things to know:
 - **The privacy notice.** Once this is on, photos are kept by Cloudinary, so the notice should say so.
 - **Going back.** Do not take the secrets away to go back to Supabase storage. Ask for the photos to be moved back first.
 
+## Outside sources
+
+Some of what The Grove lists is typed in by nobody: it is read every night from where it is published. A function on the project called `sources` (its source is `supabase/functions/sources/index.ts`) does the reading, and a job in the database asks it for each source at 03:23 UTC (`supabase/schedule.sql`). The table `sources` has a row for each: whether it is switched on, when it was last read, how many entries it gave and, if the last reading failed, why. Opening `https://rghvwlupjvbtznqrzpgc.supabase.co/functions/v1/sources` in a browser says the same in plain words.
+
+| Source | What it fills | Terms |
+| --- | --- | --- |
+| CCF Deadlines and Hugging Face AI Deadlines | Conferences in computer science and machine learning, with their deadlines | MIT licence. Kept by volunteers and, at Hugging Face, by AI agents, so each entry says "not checked by The Grove" |
+| UKRI Funding Finder | Grants and fellowships | CC BY-NC-SA 4.0: the credit stays on the page, and the entries are not for commercial use |
+| Grants.gov | Grants from the government of the United States | Public |
+| EU Funding and Tenders Portal | Calls from the European Commission | Public. The address the function reads is not one the Commission documents, so it may stop answering |
+| jobs.ac.uk | Positions | Switched off. Its pages state no terms for showing its feeds elsewhere, so ask jobs.ac.uk first |
+| arXiv | New preprints on the feed | The titles and abstracts are CC0. One request every three seconds. The Grove links to arXiv and keeps no papers |
+| OpenAlex | Members' publications, citation counts and the mark on a retracted paper | CC0. The retractions are from the Retraction Watch database, which Crossref keeps open |
+| Hugging Face Hub | Data in use elsewhere, on the Data page | Public |
+| DataCite, DOAJ and UKRI Gateway to Research | Searched only when a visitor asks: a DOI in the form for sharing data, open access journals, projects funded at an institution | DOAJ's records are CC0. Gateway to Research is free for any purpose |
+
+- **What a source cannot do.** An entry from a source never stands in for one that The Grove or a member listed: a conference that The Grove checked itself is left out of what the lists give. Only the function can write these entries, mark a paper as retracted or change the table of sources.
+- **Switching a source off or on.** In Table Editor open `sources` and change `enabled`. To take away what a source has filled as well, delete its rows, for example `delete from conferences where source = 'ccf_deadlines';` (and the same for `opportunities`, `datasets` and `preprints`).
+- **Reading one now.** A source is read at most once every six hours, however often it is asked for. To read one sooner, clear `ran_at` on its row and run `select net.http_post(url := 'https://rghvwlupjvbtznqrzpgc.supabase.co/functions/v1/sources', body := '{"run": "ukri"}'::jsonb);` in SQL Editor.
+- **When a source changes.** If a site changes its pages or its address, its row says "Could not be read" and why, and what it had filled stays until it can be read again. The same happens if a source suddenly gives far fewer entries than before. `config` on the row can point the function at another address (`{"url": "..."}`) or change how much it takes (`{"rows": 40}`) without touching the function.
+- **How much is taken.** About 150 conferences (those the China Computer Federation ranks A or B, or CORE ranks A or A*; `{"all": true}` takes every one), up to 25 calls from each of four categories at Grants.gov, 80 from the EU portal, 20 preprints for each of arXiv's eight subjects, 30 datasets, and the publications of 80 members a night. The site fetches everything when it opens, so these are kept small on purpose.
+- **New publications.** A paper is added to a member's profile only if they once imported from OpenAlex, and only if it is at least as new as the newest paper they list, so nothing they removed comes back.
+- **A key for OpenAlex.** Without one, OpenAlex allows a tenth of its free daily allowance, which is enough for a few hundred members. Beyond that, make a free key at openalex.org and add it to the function's secrets as `OPENALEX_KEY`.
+- **Pausing.** The nightly reading is use of the database, so it also keeps a free project from being paused.
+
 ## Signing in with ORCID (optional)
 
 This part is written from the documentation of Supabase and ORCID. Everything on The Grove's side is tested, but the visit to orcid.org itself could not be tried without your credentials, so try it once before telling anyone.
@@ -144,7 +170,7 @@ As Supabase states it on 30 November 2026:
 
 - 50,000 monthly active users
 - a 500 MB database, 1 GB of file storage (the photos across the top of profiles, until Cloudinary is connected) and 5 GB of data transfer a month
-- 500,000 calls a month to functions such as `photos`
+- 500,000 calls a month to functions such as `photos` and `sources` (the nightly reading makes about ten)
 - two active projects
 - a free project is paused after a week with too little activity, and can be resumed from the dashboard
 - no automatic backups
@@ -156,6 +182,7 @@ As Supabase states it on 30 November 2026:
 - Going back to the preview: set `mode: 'local'` in `js/config.js`.
 - A new version of the site: put the changed files in the repository and push. GitHub Pages publishes them a few minutes later.
 - When an update to the site arrives, keep your own `js/config.js`.
+- A new version of the function `sources`: deploy it again under the same name (step 6 below). The table of sources and what they have filled stay as they are.
 
 ## Setting up another project from nothing
 
@@ -166,3 +193,4 @@ Should the project ever need to be made again:
 3. Open Connect, copy the Project URL and the publishable key (it starts with `sb_publishable_`), and put them in `js/config.js` as `supabaseUrl` and `supabaseKey`.
 4. Do steps 2, 4 and 5 above again in the new project.
 5. For photos at Cloudinary, the new project needs the function as well: `supabase/functions/photos/index.ts`, deployed as an Edge Function called `photos` with Verify JWT switched off. With the Supabase command line that is `supabase functions deploy photos --no-verify-jwt`. Then add the three secrets and open the function's address, as in More room for photos.
+6. For the outside sources, deploy `supabase/functions/sources/index.ts` as an Edge Function called `sources`, with Verify JWT switched off (`supabase functions deploy sources --no-verify-jwt`). It needs no secrets. Then put the address of the new project in `supabase/schedule.sql` where it says YOUR-PROJECT and run that file in SQL Editor, which starts the nightly reading.

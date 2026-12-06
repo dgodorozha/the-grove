@@ -56,3 +56,20 @@ insert into public.opportunities ("id", "kind", "area", "title", "funder", "abou
   ('o_tmlr', 'journal', 'Machine learning', 'Transactions on Machine Learning Research (TMLR)', '', 'A journal of machine learning research with a rolling submission process and a shortened review period. Papers are sent in through OpenReview. It takes a break each December.', 'Rolling submissions', '', null, null, null, 'https://jmlr.org/tmlr/index.html', '2026-12-04', '2026-12-04T12:00:00.000Z'),
   ('o_jmlr', 'journal', 'Machine learning', 'Journal of Machine Learning Research (JMLR)', '', 'Papers on the theory and methods of machine learning. Submissions go through the journal’s own system and no deadline is set. There are no publication fees, and every paper is free to read.', 'Rolling submissions, no fees', '', null, null, null, 'https://www.jmlr.org/author-info.html', '2026-12-04', '2026-12-04T12:00:00.000Z')
 on conflict (id) do update set "kind" = excluded."kind", "area" = excluded."area", "title" = excluded."title", "funder" = excluded."funder", "about" = excluded."about", "detail" = excluded."detail", "place" = excluded."place", "closes" = excluded."closes", "start" = excluded."start", "end" = excluded."end", "url" = excluded."url", "checked" = excluded."checked", "created_at" = excluded."created_at";
+
+-- The outside sources that the function called sources reads (SETUP.md, Sources). One that is off here starts
+-- switched off; to change that later, set enabled in the table itself
+insert into public.sources ("id", "name", "url", "credit", "fills", "enabled") values
+  ('ccf_deadlines', 'CCF Deadlines', 'https://ccfddl.com/', 'Dates and deadlines of computer science conferences, from the open list kept by the contributors to CCF Deadlines (MIT licence).', 'conferences', true),
+  ('hf_deadlines', 'Hugging Face AI Deadlines', 'https://huggingface.co/spaces/huggingface/ai-deadlines', 'Dates and deadlines of machine learning conferences, from the open list kept by Hugging Face and its contributors (MIT licence).', 'conferences', true),
+  ('ukri', 'UKRI Funding Finder', 'https://www.ukri.org/opportunity/', 'Funding opportunities from UK Research and Innovation, used under the licence CC BY-NC-SA 4.0.', 'opportunities', true),
+  ('grants_gov', 'Grants.gov', 'https://www.grants.gov/', 'Funding opportunities from Grants.gov, where the government of the United States lists its grants.', 'opportunities', true),
+  ('eu_portal', 'EU Funding and Tenders Portal', 'https://ec.europa.eu/info/funding-tenders/opportunities/portal/', 'Calls for proposals from the Funding and Tenders Portal of the European Commission.', 'opportunities', true),
+  ('jobs_ac_uk', 'jobs.ac.uk', 'https://www.jobs.ac.uk/', 'Vacancies from the feeds of jobs.ac.uk. Each one links to the full advert there.', 'opportunities', false),
+  ('arxiv', 'arXiv', 'https://arxiv.org/', 'New preprints from arXiv. Thank you to arXiv for use of its open access interoperability. The Grove is not endorsed by arXiv.', 'preprints', true),
+  ('openalex', 'OpenAlex', 'https://openalex.org/', 'Publications and citation counts from OpenAlex, an open index of research (CC0). Its marks for retracted papers come from the Retraction Watch database, which Crossref keeps open.', 'publications', true),
+  ('hf_datasets', 'Hugging Face Hub', 'https://huggingface.co/datasets', 'The datasets most in use on the Hugging Face Hub at the moment.', 'datasets', true),
+  ('datacite', 'DataCite', 'https://datacite.org/', 'Details of data that has a DOI, from DataCite.', 'lookup', true),
+  ('doaj', 'DOAJ', 'https://doaj.org/', 'Open access journals from the Directory of Open Access Journals, whose records are in the public domain (CC0).', 'lookup', true),
+  ('gtr', 'UKRI Gateway to Research', 'https://gtr.ukri.org/', 'Projects funded by UK Research and Innovation, from Gateway to Research.', 'lookup', true)
+on conflict (id) do update set "name" = excluded."name", "url" = excluded."url", "credit" = excluded."credit", "fills" = excluded."fills";
