@@ -472,7 +472,7 @@
       ['Economics', 'econ.EM', 'A preprint on inference with many instruments'], ['Quantitative finance', 'q-fin.RM', 'A preprint on measuring liquidity risk']
     ].map(function (x, i) {
       var archive = x[1].split('.')[0];
-      return from('arxiv', 'sample' + i, { id: 'x_arx_sample' + i, subject: x[0], title: x[2] + ' (sample)', authors: 'Sample entry', summary: 'On the hosted site this line is the opening of the abstract, and the title leads to the preprint on arXiv.', category: x[1], posted: SOURCES_READ, url: 'https://arxiv.org/list/' + archive + '/new' });
+      return from('arxiv', 'sample' + i, { id: 'x_arx_sample' + i, subject: x[0], title: x[2] + ' (sample)', authors: '', summary: 'On the hosted site this line is the opening of the abstract, and the title leads to the preprint on arXiv.', category: x[1], posted: SOURCES_READ, url: 'https://arxiv.org/list/' + archive + '/new' });
     });
     /* What a search of an outside source answers in the preview, where nothing is asked of anyone: one or two examples. */
     var lookups = {

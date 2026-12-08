@@ -20,7 +20,7 @@
     [/^conferences(?:\/(past))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?$/, 'conferences', ['when', 'area', 'sub']],
     [/^opportunities(?:\/([a-z]+)(?:\/(closed))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?)?$/, 'opportunities', ['kind', 'when', 'area', 'sub']],
     [/^data(?:\/(used))?$/, 'data', ['sort']],
-    [/^analytics(?:\/(network))?$/, 'analytics', ['scope']],
+    [/^analytics(?:\/(work|network))?$/, 'analytics', ['scope']],
     [/^messages(?:\/([^/]+))?$/, 'messages', ['id']],
     [/^nearby$/, 'nearby', []],
     [/^search\/(.+)$/, 'search', ['q']],
@@ -55,7 +55,7 @@
     var preview = CQ.store.mode === 'local' ? '<button class="pill" type="button" data-act="preview-info">Preview</button>' : '';
     var unread = '<span class="count" data-unread hidden></span>';
     var corner = me ? '<details class="menu"><summary aria-label="Your account" data-me-av>' + CQ.avatar(me, '', true) + '</summary>' +
-      '<div class="menu__list"><div data-me>' + meCard(me) + '</div><a href="#/analytics">Your analytics</a><a href="#/settings">Settings</a><button type="button" data-act="signout">Sign out</button></div></details>' :
+      '<div class="menu__list"><div data-me>' + meCard(me) + '</div><a href="#/analytics/work">Your analytics</a><a href="#/settings">Settings</a><button type="button" data-act="signout">Sign out</button></div></details>' :
       '<button class="btn btn--small" type="button" data-act="sign-in">Sign in</button>';
     return '<div class="shell">' +
       '<header class="topnav"><div class="topnav__brand">' + CQ.brand(false, me ? '#/feed' : '#/') + preview + '</div>' +

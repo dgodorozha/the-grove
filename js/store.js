@@ -774,6 +774,27 @@
     },
 
     /* Analytics. Every figure is counted from what is on The Grove; nothing is estimated. */
+    /* The knowledge graph in Analytics is drawn from this: the outputs listed on The Grove (papers on members'
+       profiles and shared in posts, preprints, data), and the members, universities and groups they join. js/knowledge.js
+       turns it into points and lines. */
+    knowledge: function () {
+      var on = function (id) { return !!db.profiles[id]; };
+      return ok(clone({
+        members: Object.keys(db.profiles).map(function (k) { var p = db.profiles[k]; return { id: p.id, name: p.name, title: p.title || '', institution_id: p.institution_id || '', fields: p.fields || [] }; }),
+        institutions: Object.keys(db.institutions).map(function (k) { var i = db.institutions[k]; return { id: i.id, name: i.name }; }),
+        labs: Object.keys(db.labs || {}).map(function (k) { var l = db.labs[k]; return { id: l.id, kind: l.kind || 'Group', name: l.name, institution_id: l.institution_id || '' }; }),
+        labMembers: (db.labMembers || []).filter(function (x) { return on(x[1]); }),
+        papers: db.pubs.filter(function (x) { return on(x.profile_id); }).map(function (x) {
+          return { id: x.id, profile_id: x.profile_id, title: x.title, authors: x.authors || '', venue: x.venue || '', year: x.year || null, cited_by: x.cited_by || 0, doi: x.doi || '', url: x.url || '', retracted: !!x.retracted }; }),
+        shared: db.posts.filter(function (x) { return x.paper && x.paper.title && on(x.author_id); }).map(function (x) {
+          return { post_id: x.id, author_id: x.author_id, title: x.paper.title, venue: x.paper.venue || '', year: x.paper.year || null, url: x.paper.url || '' }; }),
+        datasets: db.datasets.filter(function (x) { return x.owner_id ? on(x.owner_id) : !!x.source; }).map(function (x) {
+          return { id: x.id, owner_id: x.owner_id || '', kind: x.kind || 'Dataset', title: x.title, about: x.about || '', format: x.format || '', licence: x.licence || '', size: x.size || '', year: x.year || null, url: x.url || '', source: x.source || '' }; }),
+        datasetUsers: db.datasetUsers.filter(function (x) { return on(x[1]); }),
+        preprints: (db.preprints || []).map(function (x) { return { id: x.id, subject: x.subject || '', category: x.category || '', title: x.title, authors: x.authors || '', posted: x.posted || '', url: x.url || '' }; }),
+        journals: db.opps.filter(function (x) { return x.kind === 'journal'; }).map(function (x) { return { id: x.id, title: x.title, url: x.url || '' }; })
+      }));
+    },
     analytics: function (scope) {
       var m = me();
       function span(list, value) {   /* one entry per year, without gaps, at most the last fifteen */

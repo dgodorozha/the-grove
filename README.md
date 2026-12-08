@@ -19,7 +19,7 @@ A community for academics, researchers and staff. The site is a set of static fi
 - A bar in Grants, Hackathons, Fellowships and Positions that selects an area, such as Writing. Grants opens with nine grants and fellowships for writers
 - Data: datasets, benchmarks and corpora that members share, with format, licence, link and who uses them. A DOI fills the form in from DataCite, and the data most in use on the Hugging Face Hub is listed below what members share
 - Outside sources: on the hosted site, conferences across the disciplines (computer science, physics, mathematics, philosophy, economics, chemistry, the earth sciences and biology), funding calls, new preprints from arXiv, citation counts and retraction marks are read every night from where they are published, and each entry says where it came from. Journals lists the most cited journals of each field from OpenAlex, Positions and Fellowships take the jobs list of INSPIRE and the calls of UKRI, Grants.gov and the European Commission that name a fellowship, journals can be searched in DOAJ, and an institution in the United Kingdom can show its projects funded by UKRI
-- Analytics: figures for a member's own work and for the network, counted from what is on The Grove
+- Analytics: opens on a knowledge graph of every paper, preprint and dataset listed on The Grove, each joined to its authors, topics, venues, universities and groups. A point can be chosen to see everything it is joined to, and the same graph can be read as a table. Two further sections give figures for a member's own work and for the network, counted from what is on The Grove
 - Direct messages, one to one
 - Nearby, shown as coming soon
 
@@ -73,6 +73,7 @@ The site appears at `https://YOUR-ACCOUNT.github.io/the-grove/` a few minutes la
 | `js/views-talk.js` | Communities, messages, Nearby |
 | `js/views-library.js` | Opportunities and its sections, and Data |
 | `js/views-analytics.js` | Analytics and its charts |
+| `js/knowledge.js` | The knowledge graph in Analytics: joins what is listed, lays it out and draws it |
 | `js/app.js` | Routing, the frame around every page, and what needs an account |
 | `img/favicon.svg` | The quill on a green tile |
 | `js/grove.js` | The picture on the front page: a grove made of thread in three dimensions, which a visitor can turn. It builds the model in the browser and loads no other file |

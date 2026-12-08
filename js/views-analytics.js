@@ -1,5 +1,6 @@
-/* Analytics: figures for a member's own work, and for The Grove as a whole. Every number is counted
-   from what is on The Grove by CQ.store.analytics; the charts are drawn here in plain HTML. */
+/* Analytics: the knowledge graph of what is listed on The Grove (js/knowledge.js), figures for a member's own work,
+   and figures for The Grove as a whole. Every number is counted from what is on The Grove by CQ.store.analytics; the
+   charts are drawn here in plain HTML. */
 (function () {
   'use strict';
   var CQ = window.CQ = window.CQ || {};
@@ -85,19 +86,31 @@
     return out;
   }
 
+  /* The sections: the knowledge graph first, and what Analytics opens on. */
   CQ.views.analytics = {
     nav: 'analytics',
     render: function (p) {
-      var me = CQ.me, scope = p.scope === 'network' || !me ? 'network' : 'me';
+      var me = CQ.me, scope = p.scope === 'network' ? 'network' : p.scope === 'work' ? (me ? 'me' : 'network') : 'graph';
+      var nav = '<a href="#/analytics" aria-current="' + (scope === 'graph') + '">Knowledge graph</a>' +
+        (me ? '<a href="#/analytics/work" aria-current="' + (scope === 'me') + '">Your work</a>' : '<button type="button" data-act="sign-in">Your work</button>') +
+        '<a href="#/analytics/network" aria-current="' + (scope === 'network') + '">The network</a>';
+      function page(sub, body) {
+        return CQ.pageHead('Analytics', sub) +
+          '<div class="lib"><div class="lib__top lib__top--bare"><nav class="sidenav" aria-label="Sections of Analytics">' + nav + '</nav><div></div></div>' +
+          '<nav class="tabs only-narrow" aria-label="Sections of Analytics">' + nav + '</nav>' + body + '</div>';
+      }
+      if (scope === 'graph') {
+        return CQ.store.knowledge().then(function (data) {
+          var g = CQ.kg.build(data);   /* laid out when it is shown, to the shape of its panel */
+          return page('How the work listed on The Grove connects', '<div class="lib__list">' + CQ.kg.html(g) + '</div>');
+        });
+      }
       return CQ.store.analytics(scope).then(function (a) {
-        var nav = (me ? '<a href="#/analytics" aria-current="' + (scope === 'me') + '">Your work</a>' : '<button type="button" data-act="sign-in">Your work</button>') +
-          '<a href="#/analytics/network" aria-current="' + (scope === 'network') + '">The network</a>';
-        return CQ.pageHead('Analytics', scope === 'me' ? 'Your work and its reach' + (a.sample ? ', shown here for a sample profile' : '') : 'The Grove as a whole') +
-          '<div class="lib"><div class="lib__top lib__top--bare"><nav class="sidenav" aria-label="Whose figures">' + nav + '</nav><div></div></div>' +
-          '<nav class="tabs only-narrow" aria-label="Whose figures">' + nav + '</nav>' +
-          '<div class="lib__list">' + (scope === 'me' ? mine(a) : network(a)) + '</div></div>';
+        return page(scope === 'me' ? 'Your work and its reach' + (a.sample ? ', shown here for a sample profile' : '') : 'The Grove as a whole',
+          '<div class="lib__list">' + (scope === 'me' ? mine(a) : network(a)) + '</div>');
       });
-    }
+    },
+    mount: function (root) { if (root.querySelector('[data-kg]')) CQ.kg.mount(root); }
   };
 
   /* One tooltip for the columns: the value first, then the year. Shown on hover and on keyboard focus. */
