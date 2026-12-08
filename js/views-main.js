@@ -206,7 +206,7 @@
               (u.imported && SOURCE[u.imported.source] ? '<p class="faint" style="margin-top:18px">Imported from ' + SOURCE[u.imported.source] + ' on ' + new Date(u.imported.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + '</p>' : '') + '</div>';
           } else if (tab === 'data') {
             body = r[2].length ? '<div class="lib__list">' + r[2].map(CQ.dataItemHTML).join('') + '</div>' :
-              '<div class="empty"><b>No data shared</b><p>' + (u.isMe ? 'Share a dataset from the Data tab and it will be listed here.' : 'Nothing has been shared from this profile yet.') + '</p>' + (u.isMe ? '<a class="btn" href="#/data">Go to Data</a>' : '') + '</div>';
+              '<div class="empty"><b>No data shared</b><p>' + (u.isMe ? 'Share a dataset from Resources and it will be listed here.' : 'Nothing has been shared from this profile yet.') + '</p>' + (u.isMe ? '<a class="btn" href="#/resources/datasets">Go to Resources</a>' : '') + '</div>';
           } else {
             body = '<dl class="about">' + (u.bio ? '<dt>About</dt><dd>' + CQ.rich(u.bio) + '</dd>' : '') +
               ((u.fields || []).length ? '<dt>Research areas</dt><dd><div class="tags" style="margin-top:6px">' + u.fields.map(function (f) { return '<span class="tag tag--green">' + esc(f) + '</span>'; }).join('') + '</div></dd>' : '') +
@@ -443,7 +443,7 @@
       var u = CQ.me;
       function item(href, icon, label, line) { return '<li><a class="row" href="' + href + '" style="color:inherit;align-items:center"><span class="av av--s av--5" aria-hidden="true">' + CQ.icon(icon) + '</span><span class="row__body"><span class="row__name">' + label + '</span>' + (line ? '<div class="row__meta">' + line + '</div>' : '') + '</span></a></li>'; }
       return CQ.pageHead('More') + '<ul class="list">' + (u ? item('#/u/' + esc(u.id), 'user', 'Your profile', esc(u.name)) : '') + item('#/institutions', 'inst', 'Institutions') + item('#/institutions/groups', 'lab', 'Groups and Labs') +
-        item('#/opportunities', 'book', 'Opportunities', 'conferences, publications, grants, hackathons and more') + item('#/data', 'data', 'Data') + item('#/analytics', 'chart', 'Analytics') + item('#/nearby', 'pin', 'Nearby', 'coming soon') + (u ? item('#/settings', 'set', 'Settings') : '') + '</ul>' +
+        item('#/opportunities', 'book', 'Opportunities', 'conferences, publications, grants, hackathons and more') + item('#/resources', 'data', 'Resources', 'datasets, benchmarks and corpora') + item('#/analytics', 'chart', 'Analytics') + item('#/nearby', 'pin', 'Nearby', 'coming soon') + (u ? item('#/settings', 'set', 'Settings') : '') + '</ul>' +
         '<p style="margin-top:22px">' + (u ? '<button class="btn btn--quiet" type="button" data-act="signout">Sign out</button>' : '<button class="btn" type="button" data-act="sign-in">Sign in</button>') + '</p>';
     }
   };

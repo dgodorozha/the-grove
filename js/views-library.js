@@ -1,5 +1,5 @@
 /* Opportunities (conferences, journals, publications, grants, hackathons, fellowships and positions, in one tab)
-   and the data that members share. */
+   and Resources, whose first section is the data that members share. */
 (function () {
   'use strict';
   var CQ = window.CQ = window.CQ || {};
@@ -336,7 +336,21 @@
     job.catch(function (e) { CQ.toast(e.message); if (f.title) f.title.focus(); });
   };
 
-  /* Data ------------------------------------------------------------------------------- */
+  /* Resources ---------------------------------------------------------------------------- */
+  /* The sections of the Resources tab, for now Datasets alone. Another section (software, teaching materials) is
+     a line here and a view of its own, as in Opportunities. */
+  var RESOURCES = [
+    { key: 'datasets', label: 'Datasets', href: '#/resources/datasets', line: 'Datasets, benchmarks and corpora shared by people on The Grove' }
+  ];
+  function resourcesHead(key, counts, action) {
+    var cur = RESOURCES.filter(function (x) { return x.key === key; })[0];
+    return CQ.pageHead('Resources', cur.line, action) +
+      '<nav class="tabs tabs--sections" aria-label="Kinds of resource">' + RESOURCES.map(function (x) {
+        return '<a href="' + x.href + '" aria-current="' + (x.key === key) + '">' + x.label + '<span class="n">' + CQ.num(counts[x.key] || 0) + '</span></a>';
+      }).join('') + '</nav>';
+  }
+
+  /* Datasets ------------------------------------------------------------------------------ */
   var KINDS = ['Dataset', 'Benchmark', 'Corpus', 'Replication files', 'Code'];
   var LICENCES = ['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY-NC 4.0', 'CC0', 'MIT', 'Apache 2.0', 'On request', 'Other'];
   CQ.dataItemHTML = function (x) {
@@ -360,15 +374,16 @@
       return list.map(CQ.dataItemHTML).join('');
     });
   }
-  CQ.views.data = {
-    nav: 'data',
+  CQ.views.resources = {
+    nav: 'resources',
+    mount: showCurrent,
     render: function (p) {
       DSORT = p.sort === 'used' ? 'used' : 'new';
-      return Promise.all([dataList(), CQ.store.datasets({ listed: true }), CQ.store.sources('datasets')]).then(function (r) {
+      return Promise.all([dataList(), CQ.store.datasets({ listed: true }), CQ.store.sources('datasets'), CQ.store.datasets({})]).then(function (r) {
         var html = r[0], listed = r[1];
-        function link(k, label) { return '<a href="#/data' + (k === 'used' ? '/used' : '') + '" aria-current="' + (DSORT === k) + '">' + label + '</a>'; }
+        function link(k, label) { return '<a href="#/resources/datasets' + (k === 'used' ? '/used' : '') + '" aria-current="' + (DSORT === k) + '">' + label + '</a>'; }
         var order = link('new', 'Newest') + link('used', 'Most used');
-        return CQ.pageHead('Data', 'Datasets, benchmarks and corpora shared by people on The Grove', '<button class="btn" type="button" data-act="data-add">Share a dataset</button>') +
+        return resourcesHead('datasets', { datasets: r[3].length + listed.length }, '<button class="btn" type="button" data-act="data-add">Share a dataset</button>') +
           '<div class="lib"><div class="lib__top"><nav class="sidenav" aria-label="Order">' + order + '</nav>' +
             '<div><label class="sr" for="dataq">Search data</label><input class="input input--line input--big" id="dataq" type="search" placeholder="Search by title, format or person" value="' + esc(DQ) + '" data-input="data-q"></div></div>' +
           '<nav class="tabs only-narrow" aria-label="Order">' + order + '</nav>' +
@@ -430,7 +445,7 @@
     if (url && /^10\.\d{4,}\//.test(url)) url = 'https://doi.org/' + url;
     else if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
     CQ.store.addDataset({ title: f.title.value, about: f.about.value, kind: f.kind.value, licence: f.licence.value, format: f.format.value, size: f.size.value, url: url, year: f.year.value })
-      .then(function () { CQ.closeModal(); DQ = ''; CQ.go('#/data'); CQ.toast('Dataset shared'); })
+      .then(function () { CQ.closeModal(); DQ = ''; CQ.go('#/resources/datasets'); CQ.toast('Dataset shared'); })
       .catch(function (e) { CQ.toast(e.message); f.title.focus(); });
   };
 })();

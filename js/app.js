@@ -19,7 +19,7 @@
     [/^publications(?:\/(cited))?$/, 'publications', ['sort']],
     [/^conferences(?:\/(past))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?$/, 'conferences', ['when', 'area', 'sub']],
     [/^opportunities(?:\/([a-z]+)(?:\/(closed))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?)?$/, 'opportunities', ['kind', 'when', 'area', 'sub']],
-    [/^data(?:\/(used))?$/, 'data', ['sort']],
+    [/^resources(?:\/(datasets)(?:\/(used))?)?$/, 'resources', ['section', 'sort']],
     [/^analytics(?:\/(work|network))?$/, 'analytics', ['scope']],
     [/^messages(?:\/([^/]+))?$/, 'messages', ['id']],
     [/^nearby$/, 'nearby', []],
@@ -27,7 +27,17 @@
     [/^settings$/, 'settings', []],
     [/^more$/, 'more', []]
   ];
-  var TITLES = { feed: 'Feed', people: 'People', profile: 'Profile', institutions: 'Institutions', institution: 'Institution', lab: 'Groups and Labs', analytics: 'Analytics', communities: 'Communities', communitiesAll: 'Communities', publications: 'Opportunities', conferences: 'Opportunities', opportunities: 'Opportunities', data: 'Data', messages: 'Messages', nearby: 'Nearby', search: 'Search', settings: 'Settings', more: 'More', join: 'Set up your profile' };
+  var TITLES = { feed: 'Feed', people: 'People', profile: 'Profile', institutions: 'Institutions', institution: 'Institution', lab: 'Groups and Labs', analytics: 'Analytics', communities: 'Communities', communitiesAll: 'Communities', publications: 'Opportunities', conferences: 'Opportunities', opportunities: 'Opportunities', resources: 'Resources', messages: 'Messages', nearby: 'Nearby', search: 'Search', settings: 'Settings', more: 'More', join: 'Set up your profile' };
+
+  /* Addresses that have moved. The old address still leads to the page, and the address bar then shows the new one. */
+  var MOVED = [[/^data(\/used)?$/, function (m) { return 'resources/datasets' + (m[1] || ''); }]];
+  function moved() {
+    var path = window.location.hash.replace(/^#\/?/, '').replace(/\/$/, '');
+    for (var i = 0; i < MOVED.length; i++) {
+      var m = path.match(MOVED[i][0]);
+      if (m) { try { window.history.replaceState(window.history.state, '', '#/' + MOVED[i][1](m)); } catch (e) { window.location.replace('#/' + MOVED[i][1](m)); } return; }
+    }
+  }
 
   function parse() {
     var path = window.location.hash.replace(/^#\/?/, '').replace(/\/$/, '');
@@ -60,7 +70,7 @@
     return '<div class="shell">' +
       '<header class="topnav"><div class="topnav__brand">' + CQ.brand(false, me ? '#/feed' : '#/') + preview + '</div>' +
         '<nav class="topnav__links" aria-label="Main">' + topLink('#/feed', 'feed', 'Feed') + topLink('#/people', 'people', 'People') + topLink('#/institutions', 'institutions', 'Institutions') +
-          topLink('#/communities', 'communities', 'Communities') + topLink('#/opportunities', 'opportunities', 'Opportunities') + topLink('#/data', 'data', 'Data') + topLink('#/analytics', 'analytics', 'Analytics') + topLink('#/messages', 'messages', 'Messages', unread) + topLink('#/nearby', 'nearby', 'Nearby', '<span class="soon">soon</span>') + '</nav>' +
+          topLink('#/communities', 'communities', 'Communities') + topLink('#/opportunities', 'opportunities', 'Opportunities') + topLink('#/resources', 'resources', 'Resources') + topLink('#/analytics', 'analytics', 'Analytics') + topLink('#/messages', 'messages', 'Messages', unread) + topLink('#/nearby', 'nearby', 'Nearby', '<span class="soon">soon</span>') + '</nav>' +
         '<div class="topnav__side">' + searchForm('q-nav') + corner + '</div>' +
       '</header>' +
       '<div class="topbar">' + CQ.brand(false, me ? '#/feed' : '#/') + searchForm('q-top') + (me ? preview : '<button class="btn btn--small" type="button" data-act="sign-in">Sign in</button>') + '</div>' +
@@ -128,6 +138,7 @@
   CQ.render = function (opts) {
     opts = opts || {};
     if (!ready) return Promise.resolve();   /* the address can change while the hosted site is still starting */
+    moved();
     var mine = ++seq, route = parse(), app = document.getElementById('app');
     closeMenu();
     return CQ.store.me().then(function (me) {

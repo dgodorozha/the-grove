@@ -4,7 +4,7 @@
 
    What is drawn, and why:
    - Every output is a point: a paper on a member's profile or shared in a post, a preprint from arXiv, a dataset
-     from the Data section. Papers, preprints and datasets each have a colour; everything else is pale, and its
+     from Resources. Papers, preprints and datasets each have a colour; everything else is pale, and its
      shape says what it is (a circle for a person, a diamond for a topic, a square for a venue, a hexagon for an
      institution), so colour is never the only way to tell them apart.
    - A person, topic or venue is a point only where it joins two or more things. The rest are named when the output
@@ -538,7 +538,7 @@
         '</div>' +
       '</div>' +
       tableView(graph) +
-      '<p class="kg__note">Papers come from members’ profiles and from posts that share them, preprints from arXiv’s daily listings, and data from the Data section. A line joins an output to its authors, the member who shared or uses it, where it appeared and, for a preprint, the topic arXiv files it under; members are joined to their university, their groups and the research areas they list. People, topics and venues are drawn only where they join two or more things, and the rest are named when you choose an output. Authors are matched to members by surname and first initial on members’ papers, and by full name on preprints.</p>' +
+      '<p class="kg__note">Papers come from members’ profiles and from posts that share them, preprints from arXiv’s daily listings, and datasets from Resources. A line joins an output to its authors, the member who shared or uses it, where it appeared and, for a preprint, the topic arXiv files it under; members are joined to their university, their groups and the research areas they list. People, topics and venues are drawn only where they join two or more things, and the rest are named when you choose an output. Authors are matched to members by surname and first initial on members’ papers, and by full name on preprints.</p>' +
     '</section>';
   }
   /* The same links as a table, for anyone who would rather read them than look for them. */
