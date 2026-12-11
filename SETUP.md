@@ -12,6 +12,7 @@ The Supabase side was set up on 30 November 2026.
 - **Photos.** The storage bucket for the photos across the top of profiles is there, with its rules. So is the function that keeps photos at Cloudinary instead, which waits for a Cloudinary key (see More room for photos, below).
 - **Outside sources.** Since 6 December 2026 the function `sources` is on the project and a job in the database runs it every night. It fills conferences, funding calls, preprints and data from the sources listed under Outside sources below.
 - **News on the Feed.** Since 11 December 2026 the function `news` is on the project as well, and a second job in the database runs it twice a day. It fills the news on the Feed from the feeds listed under News on the Feed below.
+- **Sign in emails.** Since 11 December 2026 the function `send-email` is on the project too. It sends the sign in emails from The Grove's Gmail address once Google's permission and Supabase's hook are in place (step 4 below). Until then it refuses every call, and Supabase sends the emails itself.
 - **The site.** `js/config.js` says `mode: 'supabase'` and holds the project's address and its publishable key. The publishable key is meant to be public: what anyone may read or change is decided by the rules in `schema.sql`. Never put a secret key (`sb_secret_`) or a `service_role` key in the site.
 - **The repository.** The files were pushed to `dgodorozha/the-grove` on GitHub on 1 December 2026, `js/config.js` among them, as it is.
 
@@ -48,22 +49,30 @@ Open the site, choose Continue with email, and use the address of your Supabase 
 
 The email holds a link and no code, so leave the box for the code empty and open the link. It brings you back to The Grove signed in, and you make your profile. You are the first member. In the project, Table Editor shows the row in `profiles`.
 
-### 4. Connect a mail service before inviting anyone
+### 4. Send the sign in emails from The Grove's Gmail address
 
-Until this is done nobody outside the organisation can sign in: the site tells them that The Grove cannot send email to their address yet. It also has to come before step 5. On a free project made after 3 June 2026, Supabase keeps its own wording for the emails until the project sends them through a mail service of its own.
+Until this is done, Supabase sends the emails itself: two an hour at most, with a link and no code, and by Supabase's own account only to members of the project's organisation.
 
-There are two ways to get one.
+The function `send-email` (its source is `supabase/functions/send-email/index.ts`) does the sending instead. Supabase hands it every email it would send, through the hook called Send Email, and the function sends it from thegrovesocialnetwork@gmail.com through the Gmail API. It writes the emails itself: the code, in the subject and the body, and a link that does the same. Gmail lets a personal account send about 500 emails a day. No app password is needed. The function uses a refresh token instead: permission, given once by the Gmail account, to send email and do nothing else.
 
-- **A domain of your own.** The services that Supabase's guide names (Resend, Amazon SES, Postmark, SendGrid, ZeptoMail and Brevo) send on behalf of a domain, not of an address at Gmail or at a university. Resend, for one, sends only to your own address until a domain is confirmed with it. A domain costs roughly £10 a year. With one, Resend's free plan allows 100 emails a day and 3,000 a month, and Brevo's 300 a day. The emails then come from an address at the domain, and the site itself can move to the domain later.
-- **A Gmail account made for The Grove.** The Grove has one, thegrovesocialnetwork@gmail.com (11 December 2026). It costs nothing and needs no domain. Gmail lets a personal account send 500 emails a day. Switch on 2-Step Verification for the account and create an app password. The settings are then: host `smtp.gmail.com`, port `465`, user name the Gmail address, password the app password, and the same Gmail address as the address the emails come from. Changing the account's own password cancels the app password, and no sign in email goes out until a new one is entered.
+In Google, in a window signed in only to thegrovesocialnetwork@gmail.com:
 
-Then, in the project, open Authentication, then Emails, then SMTP Settings (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/smtp). Switch on custom SMTP and enter the host, the port, the user name and the password from the service, and the address and name the emails should come from.
+1. Open https://console.cloud.google.com/auth/overview/personal. Choose Create a new project and call it The Grove. Keep the client type as Web application, name the client The Grove emails, and add the redirect URI `https://developers.google.com/oauthplayground`. Untick Use this client for an AI-powered agent, accept the policy and choose Continue. This is Google's Personal mode: only the account that made the client can use it, Google does not need to check it, and the permission does not lapse after seven days.
+2. Keep the client ID and the client secret. Google shows the secret only once.
+3. With the new project selected, open https://console.cloud.google.com/apis/library/gmail.googleapis.com and choose Enable.
+4. Open https://developers.google.com/oauthplayground. Under the gear at the top right, tick Use your own OAuth credentials and enter the client ID and secret, leaving the flow on Server-side and the access type on Offline. In Step 1, enter `https://www.googleapis.com/auth/gmail.send`, choose Authorize APIs, sign in as the Grove account and allow it. In Step 2, choose Exchange authorization code for tokens and copy the refresh token. If Google answers redirect_uri_mismatch, the new client is not live yet: wait five minutes and try again.
 
-Custom SMTP is included in the free plan. Once it is saved, email goes to any address, 30 an hour to begin with. Raise that under Authentication, Rate Limits (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/rate-limits) when you need to.
+In Supabase:
 
-### 5. Put the code in the sign in email
+5. Open Edge Functions, then Secrets (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/functions/secrets), and add `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`.
+6. Open Authentication, then Auth Hooks (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/hooks). Add a Send Email hook of the HTTPS kind, with the address `https://rghvwlupjvbtznqrzpgc.supabase.co/functions/v1/send-email`, and choose Generate secret. Before saving the hook, copy the secret into the function's secrets as `SEND_EMAIL_HOOK_SECRET`. Then save the hook.
+7. Raise the limit under Authentication, Rate Limits (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/rate-limits), to 100 an hour, say.
 
-Members sign in with a code sent to their email address. Supabase's own email holds a link and no code, so two templates need changing once step 4 is done. In the project, open Authentication, then Emails (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/templates). Open the template called Confirm signup, and then the one called Magic Link (the first is sent the first time someone signs in, the second every time after). Give both the same subject and body.
+Then sign in once with an address outside the organisation. The email comes from The Grove, with the code in its subject.
+
+**If the emails stop.** The function's log (Edge Functions, then send-email, then Logs) says why, and never shows a code or an address. `invalid_grant` means Google has cancelled the refresh token, as it does when the Gmail account's password is changed: repeat step 4 and replace `GMAIL_REFRESH_TOKEN`. To go back to Supabase's own email at once, switch the hook off under Auth Hooks.
+
+**The other way: a domain of your own.** The services that Supabase's guide names (Resend, Amazon SES, Postmark, SendGrid, ZeptoMail and Brevo) send on behalf of a domain, not of an address at Gmail or at a university. A domain costs roughly £10 a year. With one, Resend's free plan allows 100 emails a day and 3,000 a month, and Brevo's 300 a day, and the site itself can move to the domain later. Such a service is entered under Authentication, then Emails, then SMTP Settings (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/smtp), with the hook switched off. Supabase then writes the emails from its own templates, so the code has to be put into them: under Authentication, then Emails (https://supabase.com/dashboard/project/rghvwlupjvbtznqrzpgc/auth/templates), give the templates called Confirm signup and Magic Link this subject and body.
 
 Subject:
 
@@ -82,8 +91,6 @@ Body:
 ```
 
 A code is better than a link alone for university addresses: some mail systems open every link to check it, which uses the link up before the person clicks it.
-
-Then sign in once more, with an address that is not in the organisation, to see the code arrive. If the email still holds a link and no code, the template has not been saved for that kind of email.
 
 ## More room for photos: Cloudinary
 

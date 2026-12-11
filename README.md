@@ -64,6 +64,7 @@ The site appears at `https://YOUR-ACCOUNT.github.io/the-grove/` a few minutes la
 | `supabase/functions/photos/index.ts` | The function on the project that keeps members' photos at Cloudinary. It is deployed to the project and is not loaded by the site |
 | `supabase/functions/sources/index.ts` | The function on the project that reads the outside sources every night and answers the searches of DOAJ, DataCite and Gateway to Research |
 | `supabase/functions/news/index.ts` | The function on the project that reads the news feeds twice a day |
+| `supabase/functions/send-email/index.ts` | The function on the project that sends the sign in emails from The Grove's Gmail address, when Supabase Auth's Send Email hook passes them to it |
 | `supabase/schedule.sql` | The jobs that ask the two functions for each source: every night, and for the news twice a day |
 | `SETUP.md` | What is set up for real accounts, and what is left to do |
 | `js/seed.js` | The universities and their colours, the conferences, and the sample researchers with their groups and labs, data, opportunities, posts, communities and messages |
