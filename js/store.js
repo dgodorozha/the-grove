@@ -34,6 +34,7 @@
     });
     if (!d.datasets) { d.datasets = fresh.datasets.filter(function (x) { return d.profiles[x.owner_id]; }); d.datasetUsers = fresh.datasetUsers.filter(function (x) { return d.profiles[x[1]]; }); }
     if (!d.opps) { d.opps = fresh.opps.filter(function (x) { return x.owner_id && d.profiles[x.owner_id]; }); d.oppUsers = fresh.oppUsers.filter(function (x) { return d.profiles[x[1]]; }); }
+    if (!d.events) d.events = fresh.events.filter(function (x) { return d.profiles[x.owner_id]; });
     /* What The Grove lists itself is taken from the seed each time, so a corrected date reaches saved copies. */
     var listed = {};
     fresh.opps.forEach(function (x) { if (!x.owner_id) listed[x.id] = x; });
@@ -703,23 +704,64 @@
       save(); return ok(true);
     },
 
-    /* Events: lectures, seminars, workshops and meetings that The Grove lists from their organisers' pages
-       (js/events.js). They are the same for every visitor and are not kept in the database. An event is listed
-       until its last day has passed, soonest first; online: true keeps those that can be followed online. */
+    /* Events: lectures, seminars, talks and courses. Those that The Grove lists from their organisers' pages are in
+       js/events.js, the same for every visitor; those that members post are kept with everything else members add.
+       An event is listed until its last day has passed, soonest first; online: true keeps those that can be followed
+       online. */
     events: function (opts) {
       opts = opts || {};
-      var today = new Date().toISOString().slice(0, 10);
-      var list = (CQ.EVENTS || []).filter(function (e) {
+      var m = me(), today = new Date().toISOString().slice(0, 10);
+      var listed = (CQ.EVENTS || []).map(function (e) { var v = clone(e); v.checked = CQ.EVENTS_CHECKED || ''; return v; });
+      var posted = (db.events || []).filter(function (e) { return db.profiles[e.owner_id]; }).map(function (e) {
+        var v = clone(e), o = db.profiles[e.owner_id];
+        v.owner = lite(o); v.ownerSample = !!o.sample; v.mine = !!m && m.id === e.owner_id; v.due = null; v.take = '';
+        return v;
+      });
+      var list = listed.concat(posted).filter(function (e) {
         return (e.end || e.start) >= today && (!opts.online || e.attend === 'online' || e.attend === 'both');
-      }).map(function (e) {
-        var v = clone(e), at = fieldOf(e.field);
+      }).map(function (v) {
+        var at = fieldOf(v.field);
         v.disc = at[0]; v.discSlug = CQ.slug(at[0]); v.area = at[1]; v.areaSlug = CQ.slug(at[1]);
-        v.checked = CQ.EVENTS_CHECKED || '';
         if (v.due) v.due.closed = v.due.by < today;
         return v;
       });
       list.sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : a.title.localeCompare(b.title); });
       return ok(list);
+    },
+    /* What an event can be filed under, for the form: every discipline and area in use among events and conferences. */
+    eventFields: function () {
+      var seen = {}, out = [];
+      (CQ.EVENTS || []).concat(db.events || [], db.conferences || []).forEach(function (e) {
+        var at = fieldOf(e.field);
+        [at[0], at[1] ? at[0] + ': ' + at[1] : ''].forEach(function (f) { var k = CQ.slug(f); if (k && !seen[k]) { seen[k] = 1; out.push(f); } });
+      });
+      return ok(out.sort(function (a, b) { return a.localeCompare(b); }));
+    },
+    EVENT_KINDS: ['Lecture', 'Seminar', 'Talk', 'Panel', 'Reading group', 'Course', 'Open day', 'Other'],
+    /* A member posts an event. It needs a title and its day, which cannot have passed, and a place unless it is held
+       online. A conference or a workshop is posted under Conferences instead. */
+    addEvent: function (d) {
+      var m = needMe(), today = new Date().toISOString().slice(0, 10), title = String(d.title || '').trim();
+      function line(v, n) { return String(v || '').trim().replace(/\s+/g, ' ').slice(0, n); }
+      var start = String(d.start || ''), end = String(d.end || ''), attend = ['in person', 'online', 'both'].indexOf(d.attend) !== -1 ? d.attend : '';
+      if (!title) return Promise.reject(new Error('Give the event a title.'));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return Promise.reject(new Error('Give the day of the event.'));
+      if (end && !/^\d{4}-\d{2}-\d{2}$/.test(end)) end = '';
+      if (end && end < start) return Promise.reject(new Error('The last day is before the first.'));
+      if ((end || start) < today) return Promise.reject(new Error('That day has passed. Events lists only what is still to come.'));
+      var place = line(d.place, 200);
+      if (!place && attend !== 'online') return Promise.reject(new Error('Say where it is held, or that it is online.'));
+      var kind = store.EVENT_KINDS.indexOf(d.kind) !== -1 && d.kind !== 'Other' ? d.kind : 'Event';
+      var e = { id: CQ.uid('ev'), owner_id: m.id, title: title.slice(0, 300), host: line(d.host, 200), kind: kind, field: tidyArea(d.field).slice(0, 80),
+        start: start, end: end === start ? '' : end, time: line(d.time, 60), place: place || 'Online', attend: attend, about: String(d.about || '').trim().slice(0, 1000),
+        url: line(d.url, 600), created_at: new Date().toISOString() };
+      (db.events = db.events || []).push(e); save();
+      return ok(e.id);
+    },
+    removeEvent: function (id) {
+      var m = needMe();
+      db.events = (db.events || []).filter(function (e) { return !(e.id === id && e.owner_id === m.id); });
+      save(); return ok(true);
     },
     /* The disciplines that events are filed under, for the bar, with the areas within each, as for conferences. */
     eventAreas: function (opts) {

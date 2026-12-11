@@ -341,7 +341,7 @@
      a line here and a view of its own, as in Opportunities. */
   var RESOURCES = [
     { key: 'datasets', label: 'Datasets', href: '#/resources/datasets', line: 'Datasets, benchmarks and corpora shared by people on The Grove' },
-    { key: 'events', label: 'Events', href: '#/resources/events', line: 'Lectures, seminars, workshops and meetings at universities, laboratories and research centres, soonest first' }
+    { key: 'events', label: 'Events', href: '#/resources/events', line: 'Lectures, seminars, talks and courses at universities, laboratories and research centres, soonest first' }
   ];
   function resourcesHead(key, counts, action) {
     var cur = RESOURCES.filter(function (x) { return x.key === key; })[0];
@@ -451,11 +451,13 @@
   };
 
   /* Events -------------------------------------------------------------------------------- */
-  /* Lectures, seminars, workshops and meetings that The Grove lists from their organisers' pages (js/events.js).
-     Upcoming shows them all, soonest first, and Online those that can be followed online. The bar files them by
-     discipline, and within a discipline by area, as Conferences does. */
+  /* Lectures, seminars, talks and courses: those that The Grove lists from their organisers' pages (js/events.js)
+     and those that members post. Conferences, workshops and symposia are under Conferences. Upcoming shows them all,
+     soonest first, and Online those that can be followed online. The bar files them by discipline, and within a
+     discipline by area, as Conferences does. */
   var ATTEND = { 'in person': 'In person', online: 'Online', both: 'In person and online' };
   function eventItem(x, base, disc, sub) {
+    var o = x.owner;
     var title = x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : esc(x.title);
     /* What is due, and by when. Once the day has passed it stays, in grey, as closed. */
     var due = x.due ? '<p class="item__due' + (x.due.closed ? ' is-closed' : '') + '"><b>' + esc(x.due.what) + '</b> ' + (x.due.closed ? 'closed on ' : 'by ') + esc(CQ.dateRange(x.due.by)) + '</p>' : '';
@@ -466,8 +468,11 @@
         (x.areaSlug ? (x.discSlug === disc && x.areaSlug === sub ? '' : '<a href="' + base + '/in/' + encodeURIComponent(x.discSlug) + '/' + encodeURIComponent(x.areaSlug) + '" data-area>' + esc(x.area) + '</a>') :
           x.discSlug && x.discSlug !== disc ? '<a href="' + base + '/in/' + encodeURIComponent(x.discSlug) + '" data-area>' + esc(x.disc) + '</a>' : '') +
         (x.take ? '<span>' + esc(x.take) + '</span>' : '') +
-        '<span>Listed by The Grove' + (x.checked ? ', checked ' + esc(CQ.dateRange(x.checked)) : '') + '</span>' +
+        /* One with a member's name on it was posted by them; the others were entered by The Grove, on the day it says. */
+        (o ? '<span>Posted by <a class="inst" href="#/u/' + esc(o.id) + '">' + esc(o.name) + '</a>' + (x.ownerSample ? ' (sample)' : '') + '</span>' :
+          '<span>Listed by The Grove' + (x.checked ? ', checked ' + esc(CQ.dateRange(x.checked)) : '') + '</span>') +
         (x.url ? '<a class="arrow" href="' + esc(x.url) + '" target="_blank" rel="noopener">Event page</a>' : '') +
+        (x.mine ? '<button class="textbtn textbtn--quiet" type="button" data-act="event-remove" data-id="' + esc(x.id) + '">Remove</button>' : '') +
       '</p></div></article>';
   }
   CQ.views.events = {
@@ -491,13 +496,49 @@
           (chosen && within.length > 1 ? areaBar(base + '/in/' + encodeURIComponent(disc), within, sub, chosen.count, { label: chosen.name, all: 'All', path: '/', sub: true }) : '');
         var body = list.length ? part('events/' + online + '/' + disc + '/' + sub, list.map(function (x) { return eventItem(x, base, disc, sub); })) :
           where ? '<div class="empty lib__empty"><b>No ' + (online ? 'online ' : '') + 'events in ' + esc(where) + ' at the moment</b><p>The other areas may have something.</p><a class="btn btn--line" href="' + back + '">' + (inner ? 'Show all of ' + esc(chosen.name) : 'Show all areas') + '</a></div>' :
-          '<div class="empty lib__empty"><b>No ' + (online ? 'online' : 'upcoming') + ' events listed at the moment</b><p>Events are added as their organisers announce them.</p></div>';
-        return resourcesHead('events', { datasets: r[3].length + r[4].length, events: r[2].length }) +
+          '<div class="empty lib__empty"><b>No ' + (online ? 'online' : 'upcoming') + ' events listed at the moment</b><p>Post one so that others can find it.</p>' +
+            '<button class="btn" type="button" data-act="event-add">Post an event</button></div>';
+        return resourcesHead('events', { datasets: r[3].length + r[4].length, events: r[2].length }, '<button class="btn" type="button" data-act="event-add">Post an event</button>') +
           '<div class="lib"><div class="lib__top' + (bar ? ' lib__top--bar' : ' lib__top--bare') + '"><nav class="sidenav" aria-label="Which events">' + tabs + '</nav><div>' + bar + '</div></div>' +
           '<nav class="tabs only-narrow" aria-label="Which events">' + tabs + '</nav>' +
           '<div class="lib__list">' + body + '</div>' +
-          '<p class="sources">The Grove lists these events from their organisers’ own pages and checked each on the day it gives. Times are those of the venue. Book, register or find the stream on the event’s page.</p></div>';
+          '<p class="sources">Members post their own events. The Grove lists the others from their organisers’ pages, and checked each on the day it gives. Times are those of the venue: book, register or find the stream on the event’s page. Conferences, workshops and symposia are under <a href="#/conferences">Conferences</a>.</p></div>';
       });
     }
+  };
+  /* Posting an event. A conference or a workshop has its own form, under Conferences, where members can say they are going. */
+  CQ.actions['event-add'] = function () {
+    Promise.all([CQ.store.eventFields()]).then(function (r) {
+      function opt(v, label, on) { return '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(label) + '</option>'; }
+      var box = CQ.modal('Post an event', '<p class="muted" style="margin-bottom:16px">A lecture, seminar, talk or course that others can attend. A conference or a workshop goes under Conferences: ' +
+          '<button class="linkbtn" type="button" data-act="opp-add" data-kind="conferences">post a conference instead</button>.</p>' +
+        '<form data-form="event-add" novalidate>' +
+        '<label class="field"><span>Title</span><input class="input" name="title" required autocomplete="off"></label>' +
+        '<div class="formrow"><label class="field"><span>Held by</span><input class="input" name="host" placeholder="Department of Statistics, LSE"></label>' +
+        '<label class="field"><span>Kind</span><select class="select" name="kind">' + CQ.store.EVENT_KINDS.map(function (k, i) { return opt(k, k, !i); }).join('') + '</select></label></div>' +
+        '<div class="formrow"><label class="field"><span>Day</span><input class="input" type="date" name="start" required></label>' +
+        '<label class="field"><span>Last day, if it runs longer (optional)</span><input class="input" type="date" name="end"></label></div>' +
+        '<div class="formrow"><label class="field"><span>Time</span><input class="input" name="time" placeholder="18:30 - 20:00, London time"></label>' +
+        '<label class="field"><span>How to attend</span><select class="select" name="attend">' + opt('in person', 'In person', true) + opt('online', 'Online') + opt('both', 'In person and online') + '</select></label></div>' +
+        '<div class="formrow"><label class="field"><span>Place</span><input class="input" name="place" placeholder="Room, building, city"></label>' +
+        '<label class="field"><span>Area</span><input class="input" name="field" placeholder="Statistics, or Biology: Neuroscience" list="event-fields" autocomplete="off"></label></div>' +
+        '<label class="field"><span>What it is about (optional)</span><textarea class="textarea" name="about" rows="3" placeholder="Who is speaking, and on what"></textarea></label>' +
+        '<label class="field"><span>Link (optional)</span><input class="input" name="url" placeholder="https://"></label>' +
+        '<datalist id="event-fields">' + r[0].map(function (f) { return '<option value="' + esc(f) + '">'; }).join('') + '</datalist>' +
+        '<button class="btn" type="submit">Post the event</button></form>');
+      var first = box.querySelector('input[name=title]'); if (first) first.focus();
+    });
+  };
+  CQ.forms['event-add'] = function (form) {
+    var f = form.elements, url = f.url.value.trim();
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    CQ.store.addEvent({ title: f.title.value, host: f.host.value, kind: f.kind.value, start: f.start.value, end: f.end.value, time: f.time.value,
+      attend: f.attend.value, place: f.place.value, field: f.field.value, about: f.about.value, url: url })
+      .then(function () { CQ.closeModal(); CQ.go('#/resources/events'); CQ.toast('Event posted'); })
+      .catch(function (e) { CQ.toast(e.message); f.title.focus(); });
+  };
+  CQ.actions['event-remove'] = function (el) {
+    if (!window.confirm('Remove this event?')) return;
+    CQ.store.removeEvent(el.dataset.id).then(function () { CQ.refresh(); CQ.toast('Event removed'); });
   };
 })();

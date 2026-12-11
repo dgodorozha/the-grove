@@ -243,6 +243,25 @@ create table if not exists public.dataset_users (
   primary key (dataset_id, profile_id)
 );
 
+-- Events that members post in Resources: lectures, seminars, talks and courses. Those that The Grove lists itself are
+-- kept in js/events.js and not here. attend is 'in person', 'online' or 'both', or empty where the member did not say.
+create table if not exists public.events (
+  id         text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
+  owner_id   text not null references public.profiles (id) on delete cascade,
+  title      text not null check (char_length(title) between 1 and 300),
+  host       text not null default '' check (char_length(host) <= 200),
+  kind       text not null default '' check (char_length(kind) <= 40),
+  field      text not null default '' check (char_length(field) <= 80),
+  "start"    date not null,
+  "end"      date check ("end" is null or "end" >= "start"),
+  "time"     text not null default '' check (char_length("time") <= 60),
+  place      text not null default '' check (char_length(place) <= 200),
+  attend     text not null default '' check (attend in ('', 'in person', 'online', 'both')),
+  about      text not null default '' check (char_length(about) <= 1000),
+  url        text not null default '' check (char_length(url) <= 600),
+  created_at timestamptz not null default now()
+);
+
 -- What the site needs to know about the project itself. Anyone can read it, and only the project can change it.
 -- photos_base is where members' photos are kept once Cloudinary is connected (see SETUP.md). The photos function
 -- writes it after it has tried the key, and until then photos are kept in Supabase storage.
@@ -346,7 +365,7 @@ begin
 end $$;
 
 do $$ declare t text; begin
-  foreach t in array array['posts', 'comments', 'channel_messages', 'direct_messages', 'labs', 'datasets', 'opportunities'] loop
+  foreach t in array array['posts', 'comments', 'channel_messages', 'direct_messages', 'labs', 'datasets', 'opportunities', 'events'] loop
     execute format('drop trigger if exists stamp on public.%I', t);
     execute format('create trigger stamp before insert or update on public.%I for each row execute function private.stamp()', t);
   end loop;
@@ -359,20 +378,20 @@ create trigger check_orcid before insert or update on public.profiles for each r
 do $$ declare t text; begin
   foreach t in array array['institutions', 'profiles', 'member_settings', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments',
     'communities', 'channels', 'memberships', 'channel_messages', 'conversations', 'direct_messages', 'conferences', 'conference_attendees',
-    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'settings', 'sources', 'preprints'] loop
+    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings', 'sources', 'preprints'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from anon, authenticated', t);
   end loop;
   -- what anyone can read
   foreach t in array array['institutions', 'profiles', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments', 'communities', 'channels',
-    'memberships', 'channel_messages', 'conferences', 'conference_attendees', 'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'settings',
+    'memberships', 'channel_messages', 'conferences', 'conference_attendees', 'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings',
     'sources', 'preprints'] loop
     execute format('grant select on table public.%I to anon, authenticated', t);
     execute format('drop policy if exists "Anyone can read" on public.%I', t);
     execute format('create policy "Anyone can read" on public.%I for select to anon, authenticated using (true)', t);
   end loop;
   -- what a member can add to, change and remove (the policies below say which rows)
-  foreach t in array array['institutions', 'publications', 'labs', 'posts', 'communities', 'opportunities', 'datasets', 'member_settings'] loop
+  foreach t in array array['institutions', 'publications', 'labs', 'posts', 'communities', 'opportunities', 'datasets', 'events', 'member_settings'] loop
     execute format('grant insert, update, delete on table public.%I to authenticated', t);
   end loop;
   foreach t in array array['follows', 'lab_members', 'post_likes', 'comments', 'channels', 'memberships', 'channel_messages', 'conversations', 'conferences',
@@ -471,7 +490,10 @@ declare
     ['datasets', 'A member changes their own dataset', 'update', 'owner_id = (select private.me())', 'owner_id = (select private.me()) and source is null'],
     ['datasets', 'A member removes their own dataset', 'delete', 'owner_id = (select private.me())', ''],
     ['dataset_users', 'A member says they use a dataset', 'insert', '', 'profile_id = (select private.me())'],
-    ['dataset_users', 'A member says they no longer use it', 'delete', 'profile_id = (select private.me())', '']
+    ['dataset_users', 'A member says they no longer use it', 'delete', 'profile_id = (select private.me())', ''],
+    ['events', 'A member posts an event', 'insert', '', 'owner_id = (select private.me())'],
+    ['events', 'A member changes their own event', 'update', 'owner_id = (select private.me())', 'owner_id = (select private.me())'],
+    ['events', 'A member removes their own event', 'delete', 'owner_id = (select private.me())', '']
   ];
   i int;
 begin
@@ -512,6 +534,7 @@ create index if not exists opportunities_owner_idx on public.opportunities (owne
 create index if not exists opportunity_interest_profile_idx on public.opportunity_interest (profile_id);
 create index if not exists datasets_owner_idx on public.datasets (owner_id);
 create index if not exists dataset_users_profile_idx on public.dataset_users (profile_id);
+create index if not exists events_owner_idx on public.events (owner_id);
 
 -- 5. Photos across the top of a profile ---------------------------------------------------------------------------
 -- One public bucket. A member can put files only in the folder named after their own account.

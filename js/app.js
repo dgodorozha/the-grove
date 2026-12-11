@@ -92,8 +92,9 @@
   };
   /* What needs an account. Everything else can be read by anyone. */
   var ACCOUNT_ACTIONS = ['like', 'delete-post', 'follow', 'follow-hero', 'dm-open', 'dm-new', 'inst-add', 'inst-mine', 'lab-add', 'lab-join', 'lab-remove', 'conf-going', 'conf-remove',
-    'community-new', 'community-join', 'community-leave', 'channel-new', 'nearby-notify', 'import-lookup', 'import-scholar', 'pub-remove', 'data-add', 'data-use', 'data-remove', 'cover-remove', 'opp-add', 'opp-interest', 'opp-remove'];
-  var ACCOUNT_FORMS = ['post', 'comment', 'channel-send', 'dm-send', 'community-new', 'channel-new', 'inst-create', 'lab-create', 'data-add', 'opp-add', 'settings-profile'];
+    'community-new', 'community-join', 'community-leave', 'channel-new', 'nearby-notify', 'import-lookup', 'import-scholar', 'pub-remove', 'data-add', 'data-use', 'data-remove', 'cover-remove', 'opp-add', 'opp-interest', 'opp-remove',
+    'event-add', 'event-remove'];
+  var ACCOUNT_FORMS = ['post', 'comment', 'channel-send', 'dm-send', 'community-new', 'channel-new', 'inst-create', 'lab-create', 'data-add', 'opp-add', 'event-add', 'settings-profile'];
   /* Whether signing in through orcid.org is on offer: always in the preview, and on the hosted site once it is set up. */
   CQ.orcidOn = function () { return CQ.store.mode === 'local' || !!(window.COLLOQUY_CONFIG || {}).orcidProvider; };
   CQ.signInChoices = function () {

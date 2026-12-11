@@ -75,7 +75,10 @@
       { ro: ['checked', 'source', 'source_key', 'fetched_at'], rows: function (db) { return db.opps; }, build: function (db, rows) { db.opps = rows; } }),
     pairTable('opportunity_interest', 'opportunity_id', 'profile_id', 'oppUsers', ['opportunity_id', 'opportunities']),
     table('datasets', { id: 's', owner_id: 's', kind: 's', title: 's', about: 's', format: 's', size: 's', licence: 's', year: 'n', url: 's', created_at: 't', source: 'fk', source_key: 's', fetched_at: 't' }, { ro: ['source', 'source_key', 'fetched_at'], rows: function (db) { return db.datasets; }, build: function (db, rows) { db.datasets = rows; } }),
-    pairTable('dataset_users', 'dataset_id', 'profile_id', 'datasetUsers', ['dataset_id', 'datasets'])
+    pairTable('dataset_users', 'dataset_id', 'profile_id', 'datasetUsers', ['dataset_id', 'datasets']),
+    /* Events that members post. Those The Grove lists itself are in js/events.js and not in the database. */
+    table('events', { id: 's', owner_id: 's', title: 's', host: 's', kind: 's', field: 's', start: 'd', end: 'd', time: 's', place: 's', attend: 's', about: 's', url: 's', created_at: 't' },
+      { parent: ['owner_id', 'profiles'], rows: function (db) { return db.events || []; }, build: function (db, rows) { db.events = rows; } })
   ];
   function byName(n) { return T.filter(function (t) { return t.name === n; })[0]; }
 
@@ -134,7 +137,7 @@
   }
   function emptyDb() {
     return { version: 2, meId: null, profiles: {}, pubs: [], institutions: {}, follows: [], posts: [], comments: [], communities: {}, memberships: [], cmessages: [], conversations: [], dms: [],
-      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], nearbyNotify: false, sources: [], preprints: [] };
+      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], events: [], nearbyNotify: false, sources: [], preprints: [] };
   }
   function note(rows) { rows.forEach(function (r) { if (r.created_at && r.created_at > newest) newest = r.created_at; }); }
   /* Everything: the public tables for anyone, and for a member their own conversations and settings as well. */

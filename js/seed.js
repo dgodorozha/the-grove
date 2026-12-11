@@ -73,6 +73,15 @@
     function conf(id, name, full, field, start, end, place, url, deadline, due, unconfirmed) {
       return { id: id, name: name, full: full, field: field, start: start, end: end, place: place, url: url, deadline: deadline, due: due, checked: unconfirmed ? '' : CONF_CHECKED, added_by: '' };
     }
+    /* Workshops, symposia and scientific meetings at universities, laboratories and research centres, read from their
+       organisers' pages on the day given in MEETINGS_CHECKED. They are listed with the conferences; the lectures,
+       seminars and talks of the same places are in js/events.js. */
+    var MEETINGS_CHECKED = '2026-12-11';
+    function meeting(id, name, full, field, start, end, place, url, deadline, due) {
+      var c = conf(id, name, full, field, start, end, place, url, deadline, due); c.checked = MEETINGS_CHECKED; return c;
+    }
+    var RS_MEETING = 'Scientific meeting of the Royal Society, free and streamed online', RS_LONDON = 'The Royal Society, London, United Kingdom';
+    var SIMONS = 'Workshop at the Simons Institute for the Theory of Computing, UC Berkeley', SIMONS_PLACE = 'Simons Institute, Berkeley, United States';
     var RLC = 'No separate call for papers. Papers accepted by the Reinforcement Learning Journal by 1 May 2027 can be presented.';
     var conferences = [
       conf('cf_neurips26', 'NeurIPS 2026', 'Conference on Neural Information Processing Systems', 'Machine learning', '2026-12-06', '2026-12-13', 'Sydney, Atlanta and Paris',
@@ -118,7 +127,55 @@
       conf('cf_emnlp27', 'EMNLP 2027', 'Conference on Empirical Methods in Natural Language Processing', 'Natural language processing', '', '', 'Mexico or Central America, early November 2027 (both tentative)',
         '', 'Not yet announced. For 2026: ARR submission 25 May, commitment 2 August.', ''),
       conf('cf_neurips27', 'NeurIPS 2027', 'Conference on Neural Information Processing Systems', 'Machine learning', '', '', 'Europe, city to be announced',
-        'https://neurips.cc/Conferences/FutureMeetings', 'Not yet announced. For 2026: abstract 4 May, paper 6 May.', '')
+        'https://neurips.cc/Conferences/FutureMeetings', 'Not yet announced. For 2026: abstract 4 May, paper 6 May.', ''),
+      meeting('cf_turing_cyber26', 'Cyber Threat Observatory - Emerging Cyber Threats and AI Risks to Digital Public Infrastructure', 'Workshop of The Alan Turing Institute, online, 09:00 - 12:25 GMT',
+        'Security', '2026-12-17', '2026-12-17', 'Online', 'https://www.turing.ac.uk/events/workshop-cyber-threat-observatory-emerging-cyber-threats-and-ai-risks-digital-public', '', ''),
+      meeting('cf_simons_bootcamp27', 'Symmetry in Efficient Computation with Local Constraints Boot Camp', 'Opening workshop of the spring programme at the Simons Institute for the Theory of Computing, UC Berkeley',
+        'Theoretical computer science', '2027-01-19', '2027-01-22', SIMONS_PLACE, 'https://simons.berkeley.edu/workshops/symmetry-efficient-computation-local-constraints-boot-camp', '', ''),
+      meeting('cf_cnds27', 'CNDS Symposium 2027', 'Neural data science across disciplines, at Stanford University, 12:00 - 18:00 PT',
+        'Biology: Neuroscience', '2027-01-19', '2027-01-19', 'Stanford, United States', 'https://hai.stanford.edu/events/cnds-symposium-2027-neural-data-science-across-disciplines', '', ''),
+      meeting('cf_rs_earth_twins27', 'Developing a network of high-stability spectrographs to find Earth twins', 'Theo Murphy meeting of the Royal Society, free and by invitation',
+        'Physics: Astronomy', '2027-01-25', '2027-01-26', 'Clayton Hotel, Birmingham, United Kingdom', 'https://royalsociety.org/science-events-and-lectures/2027/01/finding-earths/', '', ''),
+      meeting('cf_rs_visual_stress27', 'The neurological basis of visual discomfort and visual stress', RS_MEETING,
+        'Biology: Neuroscience', '2027-02-01', '2027-02-02', RS_LONDON, 'https://royalsociety.org/science-events-and-lectures/2027/02/visual-comfort-and-visual-stress/', '', ''),
+      meeting('cf_rs_aviation27', 'Transforming our future: Aviation', 'Conference at the Royal Society, free to attend',
+        'Engineering: Aviation', '2027-02-09', '2027-02-10', RS_LONDON, 'https://royalsociety.org/science-events-and-lectures/2027/02/future-of-aviation/', '', ''),
+      meeting('cf_hai_education27', 'AI+Education Summit 2027', 'Summit of the Stanford Institute for Human-Centered Artificial Intelligence',
+        'Social sciences: Education', '2027-02-11', '2027-02-11', 'Stanford, United States', 'https://hai.stanford.edu/events/aieducation-summit-2027', '', ''),
+      meeting('cf_boe_leeds27', 'Challenges to Monetary Policy', 'University of Leeds and Bank of England Workshop',
+        'Economics and business: Monetary policy', '2027-02-17', '2027-02-18', 'Leeds, United Kingdom', 'https://www.bankofengland.co.uk/events/2027/february/challenges-to-monetary-policy-university-of-leeds-and-boe-workshop',
+        'Papers 10 December 2026', '2026-12-10'),
+      meeting('cf_simons_approx27', 'Approximation CSPs', SIMONS,
+        'Theoretical computer science', '2027-02-22', '2027-02-26', SIMONS_PLACE, 'https://simons.berkeley.edu/workshops/approximation-csps', '', ''),
+      meeting('cf_rs_media27', 'Transforming our future: Science, creativity and the future of media', 'Conference at the Royal Society, free to attend',
+        'Social sciences: Media', '2027-02-25', '2027-02-25', RS_LONDON, 'https://royalsociety.org/science-events-and-lectures/2027/02/science-creativity-future-of-media/', '', ''),
+      meeting('cf_wcs_organoids27', 'Organoids and Beyond: From Development to Disease', 'Conference of Wellcome Connecting Science, in person and online',
+        'Biology: Stem cells and organoids', '2027-03-01', '2027-03-03', 'Wellcome Genome Campus, Hinxton, United Kingdom', 'https://coursesandconferences.wellcomeconnectingscience.org/event/organoids-and-beyond-from-development-to-disease-20270301/', '', ''),
+      meeting('cf_turing_twins27', 'Continuous Assurance for Agentic Digital Twins', 'Workshop of The Alan Turing Institute at the Centre for Assuring Autonomy',
+        'Computer science: AI safety', '2027-03-04', '2027-03-05', 'University of York, United Kingdom', 'https://www.turing.ac.uk/events/continuous-assurance-agentic-digital-twins',
+        'Abstracts 8 January 2027', '2027-01-08'),
+      meeting('cf_rs_plasticity27', 'Plasticity after visual system damage', RS_MEETING,
+        'Biology: Neuroscience', '2027-03-08', '2027-03-09', RS_LONDON, 'https://royalsociety.org/science-events-and-lectures/2027/03/plasticity-after-visual-damage/', '', ''),
+      meeting('cf_simons_random27', 'Random CSPs', SIMONS,
+        'Theoretical computer science', '2027-03-08', '2027-03-12', SIMONS_PLACE, 'https://simons.berkeley.edu/workshops/random-csps', '', ''),
+      meeting('cf_texas_ai_robotics27', 'Texas Symposium on AI & Robotics', 'At The University of Texas at Austin; details to follow',
+        'Robotics', '2027-03-09', '2027-03-10', 'Etter-Harbin Alumni Center, Austin, United States', 'https://ai.utexas.edu/index.php/events/2027-03-09/save-date-texas-symposium-ai-robotics', '', ''),
+      meeting('cf_gtc27', 'NVIDIA GTC 2027', 'Conference held by NVIDIA, in person and online',
+        'Artificial intelligence', '2027-03-14', '2027-03-18', 'San Jose, United States', 'https://www.nvidia.com/en-us/gtc/', '', ''),
+      meeting('cf_rs_materials27', 'The future of materials discovery', RS_MEETING,
+        'Engineering: Materials', '2027-03-15', '2027-03-16', RS_LONDON, 'https://royalsociety.org/science-events-and-lectures/2027/03/future-of-materials-discovery/', '', ''),
+      meeting('cf_rs_land_plants27', 'The origins of land plants: genomes, development, physiology and body plans', RS_MEETING,
+        'Biology: Plant biology', '2027-03-22', '2027-03-23', RS_LONDON, 'https://royalsociety.org/science-events-and-lectures/2027/03/origins-of-land-plants/', '', ''),
+      meeting('cf_rs_neuropeptide27', 'The neuropeptide connectome: unlocking secrets of the brain’s dark matter', RS_MEETING,
+        'Biology: Neuroscience', '2027-04-12', '2027-04-13', RS_LONDON, 'https://royalsociety.org/science-events-and-lectures/2027/04/neuropeptide-connectome/', '', ''),
+      meeting('cf_simons_qpcp27', 'The Quantum PCP Conjectures: Local Hamiltonians and Nonlocal Games', SIMONS,
+        'Quantum computing', '2027-04-12', '2027-04-16', SIMONS_PLACE, 'https://simons.berkeley.edu/workshops/quantum-pcp-conjectures-local-hamiltonians-nonlocal-games', '', ''),
+      meeting('cf_boe_spillover27', 'Joint BIS, BoE, ECB and IMF 11th spillover conference', 'New forces and vulnerabilities in the global economy',
+        'Economics and business: International macroeconomics', '2027-04-27', '2027-04-28', 'Bank of England, London, United Kingdom', 'https://www.bankofengland.co.uk/events/2027/april/joint-bis-boe-ecb-and-imf-11th-spillover-conference',
+        'Papers 10 January 2027', '2027-01-10'),
+      meeting('cf_embl_devbio27', 'Emerging concepts in developmental biology', 'EMBO and EMBL Symposium, on site and online',
+        'Biology: Developmental biology', '2027-06-08', '2027-06-11', 'EMBL, Heidelberg, Germany', 'https://www.embl.org/about/info/course-and-conference-office/events/EES27-02/',
+        'Abstracts 2 March 2027', '2027-03-02')
     ];
 
     function person(id, name, title, inst, fields, bio, m, joined) {
@@ -485,10 +542,16 @@
         { title: 'A second project (sample result)', funder: 'ESRC', status: 'Active', kind: 'Fellowship', start: '2026-01-01', end: '2028-12-31', url: 'https://gtr.ukri.org/' }] }
     };
 
+    /* An event posted by one of the sample researchers, to show how a member's event looks beside those The Grove
+       lists. Invented like her, so it has no link, and it is always a few days ahead. */
+    var events = [{ id: 'ev_sample_reading', owner_id: 'p_sofia', title: 'Reading group: shrinkage estimators for large covariance matrices', host: 'Department of Statistics, LSE',
+      kind: 'Reading group', field: 'Statistics', start: day(9), end: '', time: '16:00 - 17:00, London time', place: 'LSE, London', attend: 'in person',
+      about: 'We read Ledoit and Wolf on shrinkage, then compare the estimators on real data. Bring a laptop if you want to run the examples.', url: '', created_at: ago(2 * D) }];
+
     return {
       version: 2, meId: null, profiles: profiles, pubs: pubs, institutions: institutions, follows: follows, posts: posts, comments: comments,
       communities: communities, memberships: memberships, cmessages: cm, conversations: conversations, dms: dms, conferences: conferences, attending: [],
-      labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, nearbyNotify: false,
+      labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, events: events, nearbyNotify: false,
       sources: sources, preprints: preprints, lookups: lookups
     };
   };
