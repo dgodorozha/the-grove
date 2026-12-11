@@ -69,6 +69,8 @@
        sources does (SETUP.md, Sources). source, source_key and fetched_at on an entry are its doing too. */
     table('sources', { id: 's', name: 's', url: 's', credit: 's', fills: 's', enabled: 'b', ok_at: 't', rows: 'n', note: 's' }, { rows: function (db) { return db.sources; }, build: function (db, rows) { db.sources = rows; } }),
     table('preprints', { id: 's', subject: 's', title: 's', authors: 's', summary: 's', category: 's', posted: 'd', url: 's', source: 'fk' }, { rows: function (db) { return db.preprints; }, build: function (db, rows) { db.preprints = rows; } }),
+    /* News on the Feed, which the function called news keeps current (SETUP.md, News on the Feed). */
+    table('news', { id: 's', title: 's', summary: 's', url: 's', posted: 'd', publisher: 's', institution_id: 'fk', source: 'fk' }, { rows: function (db) { return db.news; }, build: function (db, rows) { db.news = rows; } }),
     table('conferences', { id: 's', name: 's', full: 's', field: 's', start: 'd', end: 'd', place: 's', url: 's', deadline: 's', due: 'd', checked: 'd', added_by: 'fk', source: 'fk', source_key: 's', fetched_at: 't' }, { ro: ['source', 'source_key', 'fetched_at'], rows: function (db) { return db.conferences; }, build: function (db, rows) { db.conferences = rows; } }),
     pairTable('conference_attendees', 'conference_id', 'profile_id', 'attending', ['conference_id', 'conferences']),
     table('opportunities', { id: 's', kind: 's', area: 's', owner_id: 'fk', title: 's', funder: 's', about: 's', detail: 's', place: 's', closes: 'd', start: 'd', end: 'd', url: 's', checked: 'd', created_at: 't', source: 'fk', source_key: 's', fetched_at: 't' },
@@ -137,7 +139,7 @@
   }
   function emptyDb() {
     return { version: 2, meId: null, profiles: {}, pubs: [], institutions: {}, follows: [], posts: [], comments: [], communities: {}, memberships: [], cmessages: [], conversations: [], dms: [],
-      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], events: [], nearbyNotify: false, sources: [], preprints: [] };
+      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], events: [], nearbyNotify: false, sources: [], preprints: [], news: [] };
   }
   function note(rows) { rows.forEach(function (r) { if (r.created_at && r.created_at > newest) newest = r.created_at; }); }
   /* Everything: the public tables for anyone, and for a member their own conversations and settings as well. */

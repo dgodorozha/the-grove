@@ -9,7 +9,7 @@ A community for academics, researchers and staff. The site is a set of static fi
 
 - Front page, with every tab open to visitors. Nothing needs an account to be read; signing in with ORCID or email is asked for only when someone posts, follows, messages, joins or adds something
 - Profile set up, with publications imported by ORCID iD or name (through OpenAlex) or from a Google Scholar export file
-- Feed with posts, likes and comments
+- Feed with posts, likes and comments, and news: headlines from the newsrooms of universities and research councils and articles by academics from The Conversation, each leading to the article on its publisher's site. Everyone shows a card of a few headlines for each day, below that day's posts, My institution shows a member's own university's, and News lists every headline
 - People search, profiles and following
 - Institutions: pages in each university's own colour, for ETH Zurich, Oxford, Cambridge, Imperial, LSE, UCL, Queen Mary and King's, with a button to add any other university from the Research Organization Registry or by hand
 - Groups and Labs: the same section directly under the universities, with a page for each research group or lab and a button to add one
@@ -18,7 +18,7 @@ A community for academics, researchers and staff. The site is a set of static fi
 - Conferences opens with 22 conferences in machine learning and neighbouring fields, each with its days, its place and its deadline for papers, and Journals with two journals that take papers all year
 - A bar in Grants, Hackathons, Fellowships and Positions that selects an area, such as Writing. Grants opens with nine grants and fellowships for writers
 - Resources: a tab with a section for each kind of resource, beginning with Datasets. Datasets lists the datasets, benchmarks and corpora that members share, with format, licence, link and who uses them. A DOI fills the form in from DataCite, and the data most in use on the Hugging Face Hub is listed below what members share. The old Data address leads to Datasets. Events lists lectures, seminars, talks and courses at universities, laboratories and research centres, soonest first, with the time and place of each, how it can be attended and any deadline. Members post events of their own beside those The Grove lists, and can remove what they posted; a conference or workshop is posted under Conferences instead. A bar selects a discipline, and Online keeps those that can be followed online
-- Outside sources: on the hosted site, conferences across the disciplines (computer science, physics, mathematics, philosophy, economics, chemistry, the earth sciences and biology), funding calls, new preprints from arXiv, citation counts and retraction marks are read every night from where they are published, and each entry says where it came from. Journals lists the most cited journals of each field from OpenAlex, Positions and Fellowships take the jobs list of INSPIRE and the calls of UKRI, Grants.gov and the European Commission that name a fellowship, journals can be searched in DOAJ, and an institution in the United Kingdom can show its projects funded by UKRI
+- Outside sources: on the hosted site, conferences across the disciplines (computer science, physics, mathematics, philosophy, economics, chemistry, the earth sciences and biology), funding calls, new preprints from arXiv, citation counts and retraction marks are read every night from where they are published, and each entry says where it came from. Journals lists the most cited journals of each field from OpenAlex, Positions and Fellowships take the jobs list of INSPIRE and the calls of UKRI, Grants.gov and the European Commission that name a fellowship, journals can be searched in DOAJ, and an institution in the United Kingdom can show its projects funded by UKRI. The news on the Feed is read twice a day from the feeds of The Conversation, UKRI, Cambridge, ETH Zurich and MIT News
 - Analytics: opens on a knowledge graph of every paper, preprint and dataset listed on The Grove, each joined to its authors, topics, venues, universities and groups. A point can be chosen to see everything it is joined to, and the same graph can be read as a table. Two further sections give figures for a member's own work and for the network, counted from what is on The Grove
 - Direct messages, one to one
 - Nearby, shown as coming soon
@@ -62,7 +62,8 @@ The site appears at `https://YOUR-ACCOUNT.github.io/the-grove/` a few minutes la
 | `supabase/seed.sql` | What the hosted site lists itself, written from `js/seed.js` |
 | `supabase/functions/photos/index.ts` | The function on the project that keeps members' photos at Cloudinary. It is deployed to the project and is not loaded by the site |
 | `supabase/functions/sources/index.ts` | The function on the project that reads the outside sources every night and answers the searches of DOAJ, DataCite and Gateway to Research |
-| `supabase/schedule.sql` | The nightly job that asks the function for each source |
+| `supabase/functions/news/index.ts` | The function on the project that reads the news feeds twice a day |
+| `supabase/schedule.sql` | The jobs that ask the two functions for each source: every night, and for the news twice a day |
 | `SETUP.md` | What is set up for real accounts, and what is left to do |
 | `js/seed.js` | The universities and their colours, the conferences, and the sample researchers with their groups and labs, data, opportunities, posts, communities and messages |
 | `js/events.js` | The events listed in Resources, with the day they were checked |
@@ -107,7 +108,7 @@ The events in Resources are the lines that begin `ev(` in `js/events.js`, each w
 
 On the hosted site these lines live in the database. After changing them, write `supabase/seed.sql` again from `js/seed.js` and run it in the project's SQL Editor: it updates what The Grove lists and touches nothing that members have added.
 
-Entries can also come from outside sources, which nobody types in: `SETUP.md`, Outside sources, lists them and says how to switch one off. In the preview a few such entries are shown as they were on the day called `SOURCES_READ` in `js/seed.js`, the searches answer with examples, and the preprints are placeholders. The names and credits of the sources are the lines that begin `source(` in the same file.
+Entries can also come from outside sources, which nobody types in: `SETUP.md`, Outside sources, lists them and says how to switch one off. In the preview a few such entries are shown as they were on the day called `SOURCES_READ` in `js/seed.js`, the searches answer with examples, the preprints are placeholders, and the news is a few real headlines as their feeds had them on the day called `NEWS_READ`. The names and credits of the sources are the lines that begin `source(` in the same file.
 
 An area is whatever is written in the area of an opportunity or a conference. The bar lists every area in use, so a new area appears in it as soon as something is filed under it.
 

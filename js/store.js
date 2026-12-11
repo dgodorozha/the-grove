@@ -46,7 +46,7 @@
     d.conferences = fresh.conferences.concat((d.conferences || []).filter(function (c) { return c.added_by && !ours[c.id]; }));
     /* What outside sources fill is taken from the seed each time too. On the hosted site it comes from the sources
        themselves; the preview shows a few entries as they were when it was put together. */
-    d.sources = fresh.sources; d.preprints = fresh.preprints; d.lookups = fresh.lookups;
+    d.sources = fresh.sources; d.preprints = fresh.preprints; d.news = fresh.news; d.lookups = fresh.lookups;
     d.datasets = (d.datasets || []).filter(function (x) { return x.owner_id; }).concat(fresh.datasets.filter(function (x) { return !x.owner_id; }));
     return d;
   }
@@ -817,6 +817,27 @@
       var list = all.filter(function (x) { return x.subject === subject; }).map(function (x) { var v = clone(x); v.from = fromOf(x); return v; });
       list.sort(function (a, b) { return (b.posted || '') < (a.posted || '') ? -1 : (b.posted || '') > (a.posted || '') ? 1 : a.title.localeCompare(b.title); });
       return ok({ subjects: subjects, subject: subject, list: list.slice(0, opts.limit || 6), source: fromOf({ source: 'arxiv' }) });
+    },
+    /* News on the Feed, newest first: the headlines that the function called news keeps (SETUP.md, News on the Feed).
+       A feed that has been switched off shows nothing, so a publisher that asks to be left out is left out at once.
+       What is more than 30 days older than the newest headline is not shown. institutionId keeps one university's. */
+    news: function (opts) {
+      opts = opts || {};
+      var on = {};
+      (db.sources || []).forEach(function (s) { if (s.fills === 'news' && s.enabled) on[s.id] = true; });
+      var all = (db.news || []).filter(function (x) { return on[x.source]; });
+      var newest = all.reduce(function (m, x) { return x.posted && x.posted > m ? x.posted : m; }, '');
+      var since = newest ? new Date(Date.parse(newest + 'T00:00:00Z') - 30 * 86400000).toISOString().slice(0, 10) : '';
+      var list = all.filter(function (x) { return (!x.posted || x.posted >= since) && (!opts.institutionId || x.institution_id === opts.institutionId); }).map(function (x) {
+        var v = clone(x), i = inst(x.institution_id);
+        v.institution_name = i ? i.name : ''; v.from = fromOf(x);
+        return v;
+      });
+      list.sort(function (a, b) {
+        var x = a.posted || '', y = b.posted || '';
+        return x < y ? 1 : x > y ? -1 : String(a.publisher).localeCompare(String(b.publisher)) || String(a.title).localeCompare(String(b.title));
+      });
+      return ok(list);
     },
     /* The outside sources that fill one part of the site ('conferences', 'opportunities', 'datasets', 'preprints'),
        or one source by its name, with the credit each asks for and when it was last read. */

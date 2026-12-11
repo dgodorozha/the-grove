@@ -7,7 +7,7 @@
   var ROUTES = [
     [/^$/, 'home', []],
     [/^join\/(orcid|email)$/, 'join', ['method']],
-    [/^feed(?:\/(following|all|institution))?$/, 'feed', ['scope']],
+    [/^feed(?:\/(following|all|institution|news))?$/, 'feed', ['scope']],
     [/^people$/, 'people', []],
     [/^u\/([^/]+)(?:\/(publications|data|about))?$/, 'profile', ['id', 'tab']],
     [/^institutions(?:\/(groups))?$/, 'institutions', ['section']],

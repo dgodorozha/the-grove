@@ -105,3 +105,25 @@ insert into public.sources ("id", "name", "url", "credit", "fills", "enabled") v
   ('doaj', 'DOAJ', 'https://doaj.org/', 'Open access journals from the Directory of Open Access Journals, whose records are in the public domain (CC0).', 'lookup', true),
   ('gtr', 'UKRI Gateway to Research', 'https://gtr.ukri.org/', 'Projects funded by UK Research and Innovation, from Gateway to Research.', 'lookup', true)
 on conflict (id) do update set "name" = excluded."name", "url" = excluded."url", "credit" = excluded."credit", "fills" = excluded."fills";
+
+-- The news feeds that the function called news reads twice a day (SETUP.md, News on the Feed). config says where each
+-- feed is and what may be taken from it. It is written only when a row is first made, so an address changed on the
+-- project stays. Imperial, Oxford and UCL publish no feed that can be read, so their rows start switched off.
+insert into public.sources ("id", "name", "url", "credit", "fills", "enabled", "config") values
+  ('news_conversation', 'The Conversation', 'https://theconversation.com/uk', 'Articles by academics from the education and the science and technology sections of The Conversation, published under a Creative Commons licence (CC BY-ND 4.0). The headline and the article’s own summary are shown, with a link to the article.', 'news', true,
+    '{"urls": ["https://theconversation.com/uk/education/articles.atom", "https://theconversation.com/uk/technology/articles.atom"], "summary": true, "publisher": "The Conversation"}'),
+  ('news_ukri', 'UK Research and Innovation', 'https://www.ukri.org/news/', 'News from UK Research and Innovation, whose website is licensed under CC BY-NC-SA 4.0. Headlines only, each linking to the article.', 'news', true,
+    '{"url": "https://www.ukri.org/news/feed/", "publisher": "UK Research and Innovation"}'),
+  ('news_cambridge', 'University of Cambridge', 'https://www.cam.ac.uk/news', 'Headlines from the news feed of the University of Cambridge (CC BY-NC-SA 4.0), each linking to the article.', 'news', true,
+    '{"url": "https://www.cam.ac.uk/news-feed-generator.rss", "publisher": "University of Cambridge", "institution": "i_cambridge"}'),
+  ('news_eth', 'ETH Zurich', 'https://ethz.ch/en/news-and-events/eth-news.html', 'Headlines from the ETH News feed, each linking to the article.', 'news', true,
+    '{"url": "https://www.ethz.ch/en/news-und-veranstaltungen/eth-news/news/_jcr_content.feed.html", "publisher": "ETH Zurich", "institution": "i_eth"}'),
+  ('news_mit', 'MIT News', 'https://news.mit.edu/', 'Headlines from the research feed of MIT News, each linking to the article.', 'news', true,
+    '{"url": "https://news.mit.edu/rss/research", "publisher": "MIT News"}'),
+  ('news_imperial', 'Imperial College London', 'https://www.imperial.ac.uk/news/', 'Headlines from the news feed of Imperial College London, each linking to the article.', 'news', false,
+    '{"url": "https://www.imperial.ac.uk/news/articles/feeds/research/", "publisher": "Imperial College London", "institution": "i_imperial"}'),
+  ('news_oxford', 'University of Oxford', 'https://www.ox.ac.uk/news-and-events', 'Headlines from the news feed of the University of Oxford, each linking to the article.', 'news', false,
+    '{"url": "https://www.ox.ac.uk/feeds/rss/news", "publisher": "University of Oxford", "institution": "i_oxford"}'),
+  ('news_ucl', 'UCL', 'https://www.ucl.ac.uk/news/', 'Headlines from the UCL News feed, each linking to the article.', 'news', false,
+    '{"url": "https://www.ucl.ac.uk/news/rss", "publisher": "UCL", "institution": "i_ucl"}')
+on conflict (id) do update set "name" = excluded."name", "url" = excluded."url", "credit" = excluded."credit", "fills" = excluded."fills";

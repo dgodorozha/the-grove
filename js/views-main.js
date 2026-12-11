@@ -95,16 +95,69 @@
     try { window.localStorage.setItem('colloquy.preprints', el.value); } catch (e) { /* it is only a convenience */ }
     CQ.store.preprints({ subject: el.value }).then(function (pre) { var box = document.querySelector('[data-preprints]'); if (box) box.innerHTML = pre.list.map(preprintRow).join(''); });
   };
+  /* News on the Feed: headlines from the newsrooms of universities and research councils, and articles by academics
+     from The Conversation (SETUP.md, News on the Feed). They come a card to a day. Everyone has a few from each day
+     among the posts, below that day's posts; My institution has its own university's; News has every one, with the
+     summary where the publisher's licence allows one. */
+  var NEWS_A_DAY = 5;
+  function newsDays(list) {
+    var days = [], at = {};
+    list.forEach(function (x) { var k = x.posted || ''; if (!(k in at)) { at[k] = days.length; days.push({ day: k, items: [] }); } days[at[k]].items.push(x); });
+    return days;
+  }
+  /* One headline from each publisher before a second from any, so that no one newsroom fills a day. */
+  function spread(items) {
+    var by = {}, order = [], out = [], i;
+    items.forEach(function (x) { if (!by[x.source]) { by[x.source] = []; order.push(x.source); } by[x.source].push(x); });
+    for (i = 0; out.length < items.length; i++) order.forEach(function (k) { if (by[k][i]) out.push(by[k][i]); });
+    return out;
+  }
+  function newsItem(x, whole) {
+    var who = x.institution_name ? '<a href="#/i/' + esc(x.institution_id) + '">' + esc(x.institution_name) + '</a>' : esc(x.publisher);
+    if (!/^https?:\/\//i.test(x.url || '')) return '';   /* a headline leads somewhere on the web or is not shown */
+    return '<li><a class="arrow" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' +
+      (whole && x.summary ? '<p>' + esc(x.summary) + '</p>' : '') + '<small>' + who + '</small></li>';
+  }
+  function newsCard(d, cap) {
+    var items = cap ? spread(d.items).slice(0, cap) : d.items, more = d.items.length - items.length;
+    return '<article class="post post--news">' +
+      '<header class="post__meta"><span class="name">News</span><span class="post__when">' + (d.day ? '<time datetime="' + esc(d.day) + '">' + esc(CQ.dayLabel(d.day + 'T12:00:00')) + '</time>' : '') + '</span></header>' +
+      '<div class="post__main"><ul class="news">' + items.map(function (x) { return newsItem(x, !cap); }).join('') + '</ul>' +
+        (more ? '<p class="news__more"><a class="arrow" href="#/feed/news">' + CQ.plural(more, 'more headline', 'more headlines') + ' from this day in News</a></p>' : '') +
+      '</div></article>';
+  }
+  /* Posts and news together, newest first: the news of a day goes below the posts of that day. */
+  function withNews(posts, days, cap) {
+    var out = [], i = 0;
+    days.forEach(function (d) {
+      var start = d.day ? d.day + 'T00:00:00.000Z' : '';
+      while (i < posts.length && String(posts[i].created_at) >= start) out.push(CQ.postHTML(posts[i++]));
+      out.push(newsCard(d, cap));
+    });
+    while (i < posts.length) out.push(CQ.postHTML(posts[i++]));
+    return out.join('');
+  }
+  function newsCredits(sources) {
+    if (!sources.length) return '';
+    return '<details class="sources"><summary>Where the news comes from</summary><ul>' + sources.map(function (s) {
+      return '<li><a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.name) + '</a><span>' + esc(s.credit) + '</span></li>';
+    }).join('') + '</ul><p>The Grove reads these feeds twice a day. It shows the headline, the day and a link to the article on its publisher’s site, a summary only where the publisher’s licence allows one, and never an image or the text of an article. ' +
+      'A publisher that would rather not be listed can say so in an <a href="https://github.com/dgodorozha/the-grove/issues" target="_blank" rel="noopener">issue on The Grove’s repository</a>, and its feed will be switched off.</p></details>';
+  }
   CQ.views.feed = {
     nav: 'feed',
     render: function (p) {
-      var me = CQ.me, scope = me ? p.scope || (me.following ? 'following' : 'all') : 'all';
-      return Promise.all([CQ.store.feed({ scope: scope }), CQ.store.suggestions(4), CQ.store.communities(), CQ.store.preprints({ subject: preSubject() })]).then(function (r) {
-        var posts = r[0], sugg = r[1], comms = r[2].filter(function (c) { return !c.joined; }).slice(0, 3), pre = r[3];
+      var me = CQ.me, scope = me ? p.scope || (me.following ? 'following' : 'all') : (p.scope === 'news' ? 'news' : 'all');
+      var newsFor = scope === 'all' || scope === 'news' ? CQ.store.news() : scope === 'institution' && me && me.institution_id ? CQ.store.news({ institutionId: me.institution_id }) : Promise.resolve([]);
+      return Promise.all([scope === 'news' ? [] : CQ.store.feed({ scope: scope }), CQ.store.suggestions(4), CQ.store.communities(), CQ.store.preprints({ subject: preSubject() }), newsFor, scope === 'news' ? CQ.store.sources('news') : []]).then(function (r) {
+        var posts = r[0], sugg = r[1], comms = r[2].filter(function (c) { return !c.joined; }).slice(0, 3), pre = r[3], days = newsDays(r[4]);
         function tab(s, label) { return '<a href="#/feed/' + s + '" aria-current="' + (scope === s) + '">' + label + '</a>'; }
-        var scopes = me ? tab('following', 'Following') + tab('all', 'Everyone') + tab('institution', 'My institution') : tab('all', 'Everyone');
+        var scopes = me ? tab('following', 'Following') + tab('all', 'Everyone') + tab('institution', 'My institution') + tab('news', 'News') : tab('all', 'Everyone') + tab('news', 'News');
         var empty = scope === 'following' ? ['Nothing from the people you follow yet', 'Follow a few researchers, or switch to Everyone to see what is being posted.'] :
           scope === 'institution' ? ['Nothing from your institution yet', 'Be the first to post, or add your institution in Settings.'] : ['Nothing has been posted yet', 'Write the first post above.'];
+        var list = scope === 'news' ? '<p class="news__intro">Headlines from the newsrooms of universities and research councils, and articles by academics from The Conversation. Each leads to the article on its publisher’s site.</p>' +
+            (days.length ? days.map(function (d) { return newsCard(d, 0); }).join('') : '<div class="empty"><b>No news yet</b><p>The Grove reads the feeds of universities and research councils twice a day, and their headlines appear here.</p></div>') + newsCredits(r[5]) :
+          posts.length || days.length ? withNews(posts, days, scope === 'all' ? NEWS_A_DAY : 0) : CQ.postsHTML(posts, empty[0], empty[1]);
         return CQ.pageHead('Feed') +
           '<div class="cols cols--feed"><div class="feed">' +
             '<div class="feed__top"><nav class="sidenav" aria-label="Feed">' + scopes + '</nav>' + (!me ? '<div class="composer"><button class="composer__ask" type="button" data-act="sign-in">Sign in to share an update, a paper or a question</button></div></div>' :
@@ -115,7 +168,7 @@
                   ['update', 'paper', 'question', 'opportunity'].map(function (k, i) { return '<label><input type="radio" name="kind" value="' + k + '"' + (i === 0 ? ' checked' : '') + ' data-change="post-kind"><span>' + (KIND[k] || 'Update') + '</span></label>'; }).join('') +
                 '</div><button class="textbtn arrow" type="submit">Post</button></div></form></div>') +
             '<nav class="tabs only-narrow" aria-label="Feed">' + scopes + '</nav>' +
-            '<div id="posts" class="feed__list">' + CQ.postsHTML(posts, empty[0], empty[1]) + '</div>' +
+            '<div id="posts" class="feed__list">' + list + '</div>' +
           '</div><aside class="side">' +
             (sugg.length ? '<section><h2>People to follow</h2><ul class="list list--tight">' + sugg.map(function (s) { return CQ.personRow(s, CQ.followBtn(s, true)); }).join('') + '</ul></section>' : '') +
             (comms.length ? '<section><h2>Communities to join</h2><ul class="list list--tight">' + comms.map(function (c) {
@@ -139,7 +192,8 @@
     if (url && /^10\.\d{4,}\//.test(url)) url = 'https://doi.org/' + url;
     else if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
     var paper = kind === 'paper' && f.paper_title.value.trim() ? { title: f.paper_title.value.trim(), venue: '', year: new Date().getFullYear(), url: url } : null;
-    CQ.store.createPost({ kind: kind, body: f.body.value, paper: paper }).then(function () { CQ.refresh(); CQ.toast('Posted'); }).catch(function (e) { CQ.toast(e.message); f.body.focus(); });
+    /* A post made from News is shown where posts are. */
+    CQ.store.createPost({ kind: kind, body: f.body.value, paper: paper }).then(function () { if (/^#\/feed\/news/.test(window.location.hash)) CQ.go('#/feed/all'); else CQ.refresh(); CQ.toast('Posted'); }).catch(function (e) { CQ.toast(e.message); f.body.focus(); });
   };
 
   /* People ---------------------------------------------------------------------------- */

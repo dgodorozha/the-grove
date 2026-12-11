@@ -335,6 +335,22 @@ a.row__inst:hover { text-decoration: underline; text-underline-offset: 3px; }
 .post__paper a, .post__paper > span { font-weight: 500; }
 .post__paper a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .post__paper small { display: block; margin-left: 1.62em; color: var(--grey); font-size: var(--t-2); }
+/* News on the Feed: a card for each day, each headline leading to the article, with who published it below. The
+   arrow hangs in the margin, so a headline that runs to a second line keeps its edge. */
+.post--news .post__meta .name { color: var(--green); }
+.news { display: grid; gap: 14px; max-width: 40em; }
+.news li { padding-left: 1.35em; }
+.news .arrow { font-weight: 500; overflow-wrap: anywhere; }
+.news .arrow::before { margin-left: -1.35em; }
+.news .arrow:hover { text-decoration: underline; text-underline-offset: 3px; }
+.news p { margin-top: 4px; line-height: 1.5; }
+.news small { display: block; margin-top: 2px; color: var(--grey); font-size: var(--t-2); }
+.news small a { color: var(--green); }
+.news small a:hover, .news__more a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.news__more { margin-top: 18px; font-size: var(--t-2); }
+.news__more a { font-weight: 500; color: var(--green); }
+.news__intro { color: var(--grey); max-width: 40em; padding-bottom: 24px; }
+.feed__list > .news__intro, .feed__list > .sources { grid-column: 2; }
 .post__actions { display: flex; gap: 22px; margin-top: 16px; }
 .act { display: inline-flex; align-items: center; gap: 7px; color: var(--grey); font-size: var(--t-2); font-variant-numeric: tabular-nums; }
 .act:hover { color: var(--ink); }
@@ -491,6 +507,7 @@ a.row__inst:hover { text-decoration: underline; text-underline-offset: 3px; }
   .feed__list > .post > .post__meta > * { display: revert; }
   .feed__list > .post > .post__meta .post__when { margin-top: 0; }
   .feed__list > .post > .post__main { margin-top: 12px; }
+  .news__intro { padding-top: 22px; }
   .nearby { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .nearby__text { grid-column: 1; }
   .map { grid-column: 2; }

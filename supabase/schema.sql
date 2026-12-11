@@ -301,6 +301,24 @@ create table if not exists public.preprints (
   source_key text not null default '',
   fetched_at timestamptz
 );
+-- News on the Feed: headlines from the feeds of universities and research bodies, read twice a day by the function
+-- called news (SETUP.md, News). Each row is one item as its feed gave it: the headline, a line of description where
+-- the newsroom's terms allow one, the link, the day, who published it and, for a university on The Grove, which one.
+-- Added on 11 December 2026.
+create table if not exists public.news (
+  id             text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
+  title          text not null check (char_length(title) between 1 and 300),
+  summary        text not null default '' check (char_length(summary) <= 300),
+  url            text not null default '' check (char_length(url) <= 600),
+  posted         date,
+  publisher      text not null default '' check (char_length(publisher) <= 120),
+  institution_id text references public.institutions (id) on delete set null,
+  source         text references public.sources (id) on delete cascade,
+  source_key     text not null default '',
+  fetched_at     timestamptz
+);
+create index if not exists news_source_idx on public.news (source) where source is not null;
+create index if not exists news_institution_idx on public.news (institution_id);
 -- A conference, an opportunity or a dataset that came from a source says which, under what name the source knows
 -- it, and when it was last read there. One that The Grove or a member listed has no source. A dataset from a
 -- source has no owner. A publication can be marked as retracted, which only the function does.
@@ -378,14 +396,14 @@ create trigger check_orcid before insert or update on public.profiles for each r
 do $$ declare t text; begin
   foreach t in array array['institutions', 'profiles', 'member_settings', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments',
     'communities', 'channels', 'memberships', 'channel_messages', 'conversations', 'direct_messages', 'conferences', 'conference_attendees',
-    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings', 'sources', 'preprints'] loop
+    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings', 'sources', 'preprints', 'news'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from anon, authenticated', t);
   end loop;
   -- what anyone can read
   foreach t in array array['institutions', 'profiles', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments', 'communities', 'channels',
     'memberships', 'channel_messages', 'conferences', 'conference_attendees', 'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings',
-    'sources', 'preprints'] loop
+    'sources', 'preprints', 'news'] loop
     execute format('grant select on table public.%I to anon, authenticated', t);
     execute format('drop policy if exists "Anyone can read" on public.%I', t);
     execute format('create policy "Anyone can read" on public.%I for select to anon, authenticated using (true)', t);
@@ -413,6 +431,8 @@ do $$ begin
     grant select, insert, update, delete on table public.settings to service_role;
     -- and what the sources function reads and keeps current
     grant select, insert, update, delete on table public.sources, public.preprints, public.conferences, public.opportunities, public.datasets, public.publications to service_role;
+    -- and what the news function keeps current
+    grant select, insert, update, delete on table public.news to service_role;
     grant select, update on table public.profiles to service_role;
   end if;
 end $$;

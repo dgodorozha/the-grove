@@ -500,6 +500,16 @@
       source('arxiv', 'arXiv', 'https://arxiv.org/', 'preprints', 'New preprints from arXiv. Thank you to arXiv for use of its open access interoperability. The Grove is not endorsed by arXiv.'),
       source('openalex', 'OpenAlex', 'https://openalex.org/', 'publications', 'Publications and citation counts from OpenAlex, an open index of research (CC0). Its marks for retracted papers come from the Retraction Watch database, which Crossref keeps open.'),
       source('hf_datasets', 'Hugging Face Hub', 'https://huggingface.co/datasets', 'datasets', 'The datasets most in use on the Hugging Face Hub at the moment.'),
+      /* News on the Feed, read twice a day by the function called news (SETUP.md, News on the Feed). Imperial, Oxford
+         and UCL publish no feed that can be read, so their rows start switched off. */
+      source('news_conversation', 'The Conversation', 'https://theconversation.com/uk', 'news', 'Articles by academics from the education and the science and technology sections of The Conversation, published under a Creative Commons licence (CC BY-ND 4.0). The headline and the article’s own summary are shown, with a link to the article.'),
+      source('news_ukri', 'UK Research and Innovation', 'https://www.ukri.org/news/', 'news', 'News from UK Research and Innovation, whose website is licensed under CC BY-NC-SA 4.0. Headlines only, each linking to the article.'),
+      source('news_cambridge', 'University of Cambridge', 'https://www.cam.ac.uk/news', 'news', 'Headlines from the news feed of the University of Cambridge (CC BY-NC-SA 4.0), each linking to the article.'),
+      source('news_eth', 'ETH Zurich', 'https://ethz.ch/en/news-and-events/eth-news.html', 'news', 'Headlines from the ETH News feed, each linking to the article.'),
+      source('news_mit', 'MIT News', 'https://news.mit.edu/', 'news', 'Headlines from the research feed of MIT News, each linking to the article.'),
+      source('news_imperial', 'Imperial College London', 'https://www.imperial.ac.uk/news/', 'news', 'Headlines from the news feed of Imperial College London, each linking to the article.', true),
+      source('news_oxford', 'University of Oxford', 'https://www.ox.ac.uk/news-and-events', 'news', 'Headlines from the news feed of the University of Oxford, each linking to the article.', true),
+      source('news_ucl', 'UCL', 'https://www.ucl.ac.uk/news/', 'news', 'Headlines from the UCL News feed, each linking to the article.', true),
       source('datacite', 'DataCite', 'https://datacite.org/', 'lookup', 'Details of data that has a DOI, from DataCite.'),
       source('doaj', 'DOAJ', 'https://doaj.org/', 'lookup', 'Open access journals from the Directory of Open Access Journals, whose records are in the public domain (CC0).'),
       source('gtr', 'UKRI Gateway to Research', 'https://gtr.ukri.org/', 'lookup', 'Projects funded by UK Research and Innovation, from Gateway to Research.')
@@ -531,6 +541,34 @@
       var archive = x[1].split('.')[0];
       return from('arxiv', 'sample' + i, { id: 'x_arx_sample' + i, subject: x[0], title: x[2] + ' (sample)', authors: '', summary: 'On the hosted site this line is the opening of the abstract, and the title leads to the preprint on arXiv.', category: x[1], posted: SOURCES_READ, url: 'https://arxiv.org/list/' + archive + '/new' });
     });
+    /* News on the Feed: headlines as the feeds had them on 11 December 2026, each with its link. On the hosted site the
+       function called news reads the feeds twice a day. Only The Conversation's licence allows its summaries. */
+    var NEWS_READ = '2026-12-11';
+    function headline(src, n, posted, title, url, inst, summary) {
+      var s = sources.filter(function (x) { return x.id === src; })[0];
+      var row = from(src, url, { id: 'x_' + src + '_' + n, title: title, summary: summary || '', url: url, posted: posted, publisher: s.name, institution_id: inst || '' });
+      row.fetched_at = NEWS_READ + 'T06:41:00.000Z';
+      return row;
+    }
+    var news = [
+      headline('news_ukri', 1, '2026-12-11', '£80 million boost for Future Connectivity Hubs', 'https://www.ukri.org/news/80-million-boost-for-future-connectivity-hubs/'),
+      headline('news_ukri', 2, '2026-12-10', 'New partnership to transform national knowledge exchange metrics', 'https://www.ukri.org/news/new-partnership-to-transform-national-knowledge-exchange-metrics/'),
+      headline('news_ukri', 3, '2026-12-07', 'ProQure drives quantum computing towards commercial reality', 'https://www.ukri.org/news/proqure-drives-quantum-computing-towards-commercial-reality/'),
+      headline('news_cambridge', 1, '2026-12-11', 'Two Cambridge-led hubs win more than £28m in funding to develop and commercialise secure, resilient networks for the UK', 'https://www.cam.ac.uk/research/news/two-cambridge-led-hubs-win-more-than-ps28m-in-funding-to-develop-and-commercialise-secure-resilient', 'i_cambridge'),
+      headline('news_cambridge', 2, '2026-12-10', 'Cambridge researchers awarded European Research Council mid-career grants', 'https://www.cam.ac.uk/research/news/cambridge-researchers-awarded-european-research-council-mid-career-grants', 'i_cambridge'),
+      headline('news_cambridge', 3, '2026-12-10', 'Where people and ideas meet: 10 years of making breakthroughs at the Maxwell Centre', 'https://www.cam.ac.uk/stories/decade-of-innovation', 'i_cambridge'),
+      headline('news_cambridge', 4, '2026-12-10', 'Sleep hacks have kept us awake for centuries', 'https://www.cam.ac.uk/stories/sleep-hacks-cultural-history-sleep-dreaming-books', 'i_cambridge'),
+      headline('news_eth', 1, '2026-12-10', 'Prestigious European Consolidator Grants for four ETH Zurich researchers', 'https://ethz.ch/en/news-and-events/eth-news/news/2026/december/prestigious-european-consolidator-grants-for-four-eth-zurich-researchers.html', 'i_eth'),
+      headline('news_eth', 2, '2026-12-09', 'Most of Europe continues to warm despite a weaker Atlantic current', 'https://ethz.ch/en/news-and-events/eth-news/news/2026/december/most-of-europe-continues-to-warm-despite-a-weaker-atlantic-current.html', 'i_eth'),
+      headline('news_eth', 3, '2026-12-09', 'Tracking ultrafast electrons with light and table salt', 'https://ethz.ch/en/news-and-events/eth-news/news/2026/december/tracking-ultrafast-electrons-with-light-and-table-salt.html', 'i_eth'),
+      headline('news_mit', 1, '2026-12-10', 'Sophia Henneberg and Shu-Heng Shao receive Department of Energy Early Career Awards', 'https://news.mit.edu/2026/sophia-henneberg-shu-heng-shao-receive-doe-early-career-awards-1210'),
+      headline('news_mit', 2, '2026-12-10', 'Reasoning system guides LLMs to choose the best problem-solving strategy', 'https://news.mit.edu/2026/reasoning-system-guides-llms-choose-best-problem-solving-strategy-1210'),
+      headline('news_mit', 3, '2026-12-10', 'No GPS? No problem.', 'https://news.mit.edu/2026/no-gps-no-problem-1210'),
+      headline('news_mit', 4, '2026-12-09', 'Data centers can produce pollution that is detectable from space, MIT study finds', 'https://news.mit.edu/2026/data-centers-can-produce-pollution-detectable-from-space-1208'),
+      headline('news_conversation', 1, '2026-12-10', 'Growing food on the Moon and Mars could be harder than expected', 'https://theconversation.com/growing-food-on-the-moon-and-mars-could-be-harder-than-expected-298817', '', 'Can space agencies build agricultural systems for space that are reliable and resilient?'),
+      headline('news_conversation', 2, '2026-12-10', 'UK under-16 social media ban: why tech’s safety tools failed and what age limits won’t fix', 'https://theconversation.com/uk-under-16-social-media-ban-why-techs-safety-tools-failed-and-what-age-limits-wont-fix-298630', '', 'After years of dialogue with tech firms, governments appear to have concluded that they need to take their own action.'),
+      headline('news_conversation', 3, '2026-12-09', 'Comedy can help break down misconceptions about disabled young people who are Neet', 'https://theconversation.com/comedy-can-help-break-down-misconceptions-about-disabled-young-people-who-are-neet-293045', '', 'For young disabled people, low expectations and misconceptions remain a barrier to work.')
+    ];
     /* What a search of an outside source answers in the preview, where nothing is asked of anyone: one or two examples. */
     var lookups = {
       doaj: { total: 2, results: [
@@ -552,7 +590,7 @@
       version: 2, meId: null, profiles: profiles, pubs: pubs, institutions: institutions, follows: follows, posts: posts, comments: comments,
       communities: communities, memberships: memberships, cmessages: cm, conversations: conversations, dms: dms, conferences: conferences, attending: [],
       labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, events: events, nearbyNotify: false,
-      sources: sources, preprints: preprints, lookups: lookups
+      sources: sources, preprints: preprints, news: news, lookups: lookups
     };
   };
 })();

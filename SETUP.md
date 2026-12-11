@@ -7,10 +7,11 @@ The site is published on GitHub Pages. Accounts, profiles, posts and messages ar
 The Supabase side was set up on 30 November 2026.
 
 - **The project.** It is called `colloquy`, in the Colloquy organisation, in London (`eu-west-2`): the names they were given before the site became The Grove. No visitor sees either, and both can be changed in Supabase's own settings. Its address is `https://rghvwlupjvbtznqrzpgc.supabase.co`.
-- **The tables and the rules.** `supabase/schema.sql` has been run: 26 tables, with row level security switched on for every one of them. The 26th, `events`, holds the events that members post in Resources, and was added on 11 December 2026.
+- **The tables and the rules.** `supabase/schema.sql` has been run: 27 tables, with row level security switched on for every one of them. The 26th, `events`, holds the events that members post in Resources, and the 27th, `news`, the headlines on the Feed. Both were added on 11 December 2026.
 - **What The Grove lists itself.** `supabase/seed.sql` has been run: the 8 universities, the 9 grants for writers and, since 6 December 2026, 22 conferences with their deadlines for papers and two journals, and, since 11 December 2026, 22 workshops, symposia and scientific meetings. On that day the table of conferences gained three columns (`deadline`, `due` and `checked`) and the rule that only The Grove sets the day of checking. It adds no invented people, so the hosted site starts with no members.
 - **Photos.** The storage bucket for the photos across the top of profiles is there, with its rules. So is the function that keeps photos at Cloudinary instead, which waits for a Cloudinary key (see More room for photos, below).
 - **Outside sources.** Since 6 December 2026 the function `sources` is on the project and a job in the database runs it every night. It fills conferences, funding calls, preprints and data from the sources listed under Outside sources below.
+- **News on the Feed.** Since 11 December 2026 the function `news` is on the project as well, and a second job in the database runs it twice a day. It fills the news on the Feed from the feeds listed under News on the Feed below.
 - **The site.** `js/config.js` says `mode: 'supabase'` and holds the project's address and its publishable key. The publishable key is meant to be public: what anyone may read or change is decided by the rules in `schema.sql`. Never put a secret key (`sb_secret_`) or a `service_role` key in the site.
 - **The repository.** The files were pushed to `dgodorozha/the-grove` on GitHub on 1 December 2026, `js/config.js` among them, as it is.
 
@@ -152,6 +153,29 @@ Some of what The Grove lists is typed in by nobody: it is read every night from 
 - **New publications.** A paper is added to a member's profile only if they once imported from OpenAlex, and only if it is at least as new as the newest paper they list, so nothing they removed comes back.
 - **A key for OpenAlex.** Without one, OpenAlex allows a tenth of its free daily allowance, which is enough for a few hundred members. Beyond that, make a free key at openalex.org and add it to the function's secrets as `OPENALEX_KEY`.
 - **Pausing.** The nightly reading is use of the database, so it also keeps a free project from being paused.
+
+## News on the Feed
+
+The Feed shows headlines from the newsrooms of universities and research councils, and articles by academics from The Conversation. A function on the project called `news` (its source is `supabase/functions/news/index.ts`) reads their feeds, and a job in the database asks it for each feed at 06:41 and 14:41 UTC (`supabase/schedule.sql`). Each feed is a row in `sources` whose `fills` is `news`, and the headlines are kept in the table `news`. Opening `https://rghvwlupjvbtznqrzpgc.supabase.co/functions/v1/news` in a browser says when each feed was last read.
+
+Everyone shows up to five headlines from each day, one from each publisher before a second from any, below the posts of that day. My institution shows the headlines of the member's own university, and News shows every headline, with the summary where the publisher's licence allows one.
+
+| Feed | What it gives | Terms |
+| --- | --- | --- |
+| The Conversation | Articles by academics from its sections on education and on science and technology, with the article's own summary | CC BY-ND 4.0: an article may be shared unchanged with credit, so the summary is shown as the feed gives it |
+| UK Research and Innovation | Headlines from its news | Its website is licensed under CC BY-NC-SA 4.0. Headlines only |
+| University of Cambridge | Headlines from its news feed, also shown to its members under My institution | CC BY-NC-SA 4.0. Headlines only |
+| ETH Zurich | Headlines from ETH News, also shown to its members under My institution | No licence is stated, so headlines only |
+| MIT News | Headlines from its research feed | No licence is stated, so headlines only |
+| Imperial College London, University of Oxford and UCL | Nothing yet | Switched off. On 11 December 2026 Imperial's feed addresses answered with a web page, Oxford's site refused feed readers and UCL's feed address no longer existed. If one of them publishes a feed, put its address in `config` and switch the row on |
+
+- **What is taken.** The headline, the link, the day and who published it. The feed's own description is kept only where `{"summary": true}` is in the row's `config`, and then only its first sentence. Never an image or the text of an article. Up to eight items from each feed, none more than 30 days old, and the page shows nothing that is more than 30 days older than the newest headline.
+- **Adding a feed.** A new row in `sources` with `fills` set to `news` and a `config` such as `{"url": "https://example.ac.uk/news/rss.xml", "publisher": "University of Example", "institution": "i_example"}`. `institution` is the id of the university on The Grove, where it has one, so that its members see the headlines under My institution. `{"urls": [...]}` reads several feeds as one, `{"keep": 12}` keeps more items, `{"days": 14}` keeps less old news and `{"skip": "word|other word"}` leaves out headlines with those words. Before switching a feed on, read its terms, and show only the headline unless its licence allows more.
+- **Trying a feed.** `{"dry": true}` in its `config` makes a trial reading, which writes nothing and answers with what it found. Run `select net.http_post(url := 'https://rghvwlupjvbtznqrzpgc.supabase.co/functions/v1/news', body := '{"run": "news_mit", "wait": true}'::jsonb, timeout_milliseconds := 60000);` in SQL Editor, then `select content from net._http_response order by id desc limit 1;`. Take `dry` out of `config` when the answer looks right.
+- **Reading one now.** A feed is read at most once every six hours, however often it is asked for. To read one sooner, clear `ran_at` on its row and run the request above.
+- **Switching a feed off.** In Table Editor open `sources` and set `enabled` to false. Its headlines leave the page at once, and `delete from news where source = 'news_mit';` takes them out of the database as well.
+- **A publisher that asks to be left out.** The note under News tells publishers to ask in an issue on the repository (`https://github.com/dgodorozha/the-grove/issues`). Switch the feed off and delete its headlines as above, then answer the issue.
+- **When a feed changes.** If a newsroom moves its feed, its row says "Could not be read" and why, and the headlines it had stay until newer ones from the other feeds leave them more than 30 days behind. Put the new address in `config`.
 
 ## Signing in with ORCID (optional)
 
