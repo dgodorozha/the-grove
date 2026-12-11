@@ -172,7 +172,9 @@
     CQ.store.removeConference(el.dataset.id).then(function () { CQ.refresh(); CQ.toast('Conference removed'); });
   };
   /* Grants, hackathons, fellowships and positions ------------------------------------------ */
-  function oppItem(x, base, area, sub) {
+  function oppItem(x, base, area, sub, byRegion) {
+    /* Where a section is chosen by region first, an entry's own area leads to that area within its own region. */
+    if (byRegion) base = base + '/region/' + encodeURIComponent(x.regionSlug);
     var o = x.owner, title = x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : esc(x.title);
     var dates = x.start ? CQ.dateRange(x.start, x.end) : '';
     var when = x.closed ? (dates || 'Closed ' + CQ.dateRange(x.closes)) : dates ? dates : x.closes ? 'Closes ' + CQ.dateRange(x.closes) : 'No closing date';
@@ -197,7 +199,7 @@
   function areaBar(base, areas, current, total, o) {
     o = o || { label: 'Area', all: 'All areas', path: '/in/' };   /* or, for the areas within one discipline: its name, All, and one step further down the address */
     function chip(href, label, n, on) { return '<a class="chip" href="' + href + '" aria-current="' + on + '">' + esc(label) + '<span class="n">' + CQ.num(n) + '</span></a>'; }
-    return '<nav class="areabar' + (areas.length > 6 ? ' areabar--many' : '') + (o.sub ? ' areabar--within' : '') + '" aria-label="' + esc(o.path === '/' ? 'Area within ' + o.label : 'Area') + '"><span class="areabar__label">' + esc(o.label) + '</span>' + chip(base, o.all, total, !current) +
+    return '<nav class="areabar' + (areas.length > 6 ? ' areabar--many' : '') + (o.sub ? ' areabar--within' : '') + '" aria-label="' + esc(o.aria || (o.path === '/' ? 'Area within ' + o.label : 'Area')) + '"><span class="areabar__label">' + esc(o.label) + '</span>' + chip(base, o.all, total, !current) +
       areas.map(function (a) { return chip(base + o.path + encodeURIComponent(a.slug), a.name, a.count, a.slug === current); }).join('') + '</nav>';
   }
   CQ.views.opportunities = {
@@ -206,9 +208,17 @@
     render: function (p) {
       var cur = SECTIONS.filter(function (x) { return x.key === p.kind && x.kind; })[0];
       if (!cur) return CQ.views.conferences.render({});          /* the tab opens on Conferences */
-      var when = p.when === 'closed' ? 'closed' : 'open', area = CQ.slug(p.area), sub = CQ.slug(p.sub), base = cur.href + (when === 'closed' ? '/closed' : '');
-      return Promise.all([CQ.store.opportunities({ kind: cur.kind, when: when }), CQ.store.opportunityCounts(), CQ.store.opportunityAreas({ kind: cur.kind, when: when }), CQ.store.opportunityAreas({ kind: cur.kind, when: 'any' }), CQ.store.sources('opportunities'), cur.find ? CQ.store.sources(cur.find) : []]).then(function (r) {
-        var all = r[0], areas = r[2], known = areas.concat(r[3]);
+      var when = p.when === 'closed' ? 'closed' : 'open', region = CQ.slug(p.region), area = CQ.slug(p.area), sub = CQ.slug(p.sub), top = cur.href + (when === 'closed' ? '/closed' : '');
+      /* A section whose entries are in more than one region is chosen by region first, and the topics appear once a
+         region has been chosen. Journals and the like, which are in no region, keep the one bar of areas. */
+      return Promise.all([CQ.store.opportunityRegions({ kind: cur.kind, when: when }), CQ.store.opportunityRegions({ kind: cur.kind, when: 'any' })]).then(function (rg) {
+        var byRegion = rg[1].length > 1, regions = rg[0];
+        if (!byRegion) region = '';
+        var place = region ? (rg[0].concat(rg[1]).filter(function (g) { return g.slug === region; })[0] || { name: p.region, slug: region, count: 0 }) : null;
+        if (place && !regions.some(function (g) { return g.slug === region; })) regions = regions.concat([{ name: place.name, slug: region, count: 0 }]);
+        var base = top + (region ? '/region/' + encodeURIComponent(region) : ''), at = region || undefined;
+      return Promise.all([CQ.store.opportunities({ kind: cur.kind, when: when, region: at }), CQ.store.opportunityCounts(), CQ.store.opportunityAreas({ kind: cur.kind, when: when, region: at }), CQ.store.opportunityAreas({ kind: cur.kind, when: 'any', region: at }), CQ.store.sources('opportunities'), cur.find ? CQ.store.sources(cur.find) : [], CQ.store.opportunities({ kind: cur.kind, when: when })]).then(function (r) {
+        var all = r[0], areas = r[2], known = areas.concat(r[3]), everywhere = r[6].length;
         function named(of, slug) { return of.filter(function (a) { return a.slug === slug; })[0]; }
         /* An address that names an area alone finds it within its group, where it now has one. */
         if (area && !sub && !named(known, area)) { var home = known.filter(function (g) { return named(g.areas || [], area); })[0]; if (home) { sub = area; area = home.slug; } }
@@ -218,19 +228,25 @@
         if (chosen && !named(areas, area)) areas = areas.concat([{ name: chosen.name, slug: area, count: 0, areas: [] }]);
         var within = chosen ? (chosen.areas || []) : [], inner = sub ? (named(within, sub) || named((named(known.slice().reverse(), area) || chosen).areas || [], sub) || { name: p.sub || sub, slug: sub, count: 0 }) : null;
         if (inner && !named(within, sub)) within = within.concat([{ name: inner.name, slug: sub, count: 0 }]);
-        var where = inner ? inner.name : chosen ? chosen.name : '', back = inner ? base + '/in/' + encodeURIComponent(area) : base;
-        function link(k, label) { return '<a href="' + cur.href + (k === 'closed' ? '/closed' : '') + (area ? '/in/' + encodeURIComponent(area) + (sub ? '/' + encodeURIComponent(sub) : '') : '') + '" aria-current="' + (when === k) + '">' + label + '</a>'; }
-        /* The areas, and under a chosen one that holds areas of its own (the fields of the journals), those. */
-        var tabs = link('open', 'Open') + link('closed', 'Closed'), bar = (areas.length ? areaBar(base, areas, area, all.length) : '') +
+        var where = [inner ? inner.name : chosen ? chosen.name : '', place ? place.name : ''].filter(Boolean).join(', '), back = inner ? base + '/in/' + encodeURIComponent(area) : chosen ? base : top;
+        function link(k, label) { return '<a href="' + cur.href + (k === 'closed' ? '/closed' : '') + (region ? '/region/' + encodeURIComponent(region) : '') + (area ? '/in/' + encodeURIComponent(area) + (sub ? '/' + encodeURIComponent(sub) : '') : '') + '" aria-current="' + (when === k) + '">' + label + '</a>'; }
+        /* The regions first, where there are several; then the topics, once a region is chosen; and under a chosen area
+           that holds areas of its own (the fields of the journals), those. */
+        var topics = !byRegion || region || area;
+        var tabs = link('open', 'Open') + link('closed', 'Closed'),
+          bar = (byRegion ? areaBar(top, regions, region, everywhere, { label: 'Region', all: 'All regions', path: '/region/', aria: 'Region' }) : '') +
+          (topics && areas.length ? areaBar(base, areas, area, all.length, byRegion ? { label: 'Topic', all: 'All topics', path: '/in/', aria: 'Topic' + (place ? ' in ' + place.name : ''), sub: true } : null) : '') +
           (chosen && within.length > 1 ? areaBar(base + '/in/' + encodeURIComponent(area), within, sub, chosen.count, { label: chosen.name, all: 'All', path: '/', sub: true }) : '');
-        var body = list.length ? part(cur.key + '/' + when + '/' + area + '/' + sub, list.map(function (x) { return oppItem(x, base, area, sub); })) :
-          chosen ? '<div class="empty lib__empty"><b>Nothing ' + (when === 'closed' ? 'closed' : 'open') + ' in ' + esc(where) + ' at the moment</b><p>The other areas may have something.</p><a class="btn btn--line" href="' + back + '">' + (inner ? 'Show all of ' + esc(chosen.name) : 'Show all areas') + '</a></div>' :
+        var body = list.length ? part(cur.key + '/' + when + '/' + region + '/' + area + '/' + sub, list.map(function (x) { return oppItem(x, top, area, sub, byRegion); })) :
+          chosen || place ? '<div class="empty lib__empty"><b>Nothing ' + (when === 'closed' ? 'closed' : 'open') + ' in ' + esc(where) + ' at the moment</b><p>' + (chosen ? 'The other topics may have something.' : 'The other regions may have something.') + '</p>' +
+            '<a class="btn btn--line" href="' + back + '">' + (inner ? 'Show all of ' + esc(chosen.name) : chosen && place ? 'Show all of ' + esc(place.name) : chosen ? 'Show all areas' : 'Show all regions') + '</a></div>' :
           '<div class="empty lib__empty"><b>' + (when === 'closed' ? 'Nothing here has closed yet' : 'No ' + cur.label.toLowerCase() + ' listed at the moment') + '</b><p>' + (when === 'closed' ? 'Past ' + cur.label.toLowerCase() + ' stay here for reference.' : 'Post one so that others can find it.') + '</p>' +
           (when === 'closed' ? '' : postBtn(cur.key, 'Post a ' + cur.one)) + '</div>';
         return libraryHead(cur.key, r[1]) +
           '<div class="lib"><div class="lib__top' + (bar ? ' lib__top--bar' : ' lib__top--bare') + '"><nav class="sidenav" aria-label="Open or closed">' + tabs + '</nav><div>' + bar + '</div></div>' +
           '<nav class="tabs only-narrow" aria-label="Open or closed">' + tabs + '</nav>' +
           '<div class="lib__list">' + body + '</div>' + credits(r[4], list) + (r[5].length && when === 'open' ? finder(cur, r[5][0]) : '') + '</div>';
+      });
       });
     }
   };

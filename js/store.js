@@ -121,14 +121,51 @@
     var s = x.source && (db.sources || []).filter(function (y) { return y.id === x.source; })[0];
     return s ? { id: s.id, name: s.name, url: s.url } : null;
   }
+  /* The region an opportunity is in, from its place: the country at the end of it, with the other names of the United
+     Kingdom and the United States taken as those, or a continent where that is all the place says. One with no place,
+     or one that is online, is open anywhere. */
+  var ANYWHERE = 'Online or anywhere';
+  var US_STATES = 'AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC'.split(' ');
+  var REGION_NAMES = { uk: 'United Kingdom', 'u.k.': 'United Kingdom', britain: 'United Kingdom', 'great britain': 'United Kingdom', england: 'United Kingdom', scotland: 'United Kingdom', wales: 'United Kingdom',
+    'northern ireland': 'United Kingdom', us: 'United States', 'u.s.': 'United States', usa: 'United States', 'u.s.a.': 'United States', 'united states of america': 'United States', eu: 'European Union' };
+  function regionOf(place) {
+    var t = String(place || '').replace(/\s+/g, ' ').trim();
+    if (!t) return ANYWHERE;
+    var last = t.split(',').pop().trim().replace(/\.$/, '');
+    if (US_STATES.indexOf(last) !== -1) return 'United States';
+    if (REGION_NAMES[last.toLowerCase()]) return REGION_NAMES[last.toLowerCase()];
+    /* 'Online', 'Worldwide', 'Open to biographers anywhere', 'Open to any university' */
+    if (/\b(anywhere|worldwide|online|remote|virtual)\b/i.test(last) || /^(international|global)$/i.test(last) || /^open to\b/i.test(last)) return ANYWHERE;
+    return last;
+  }
+  /* The European Funding and Tenders portal says which programme a call belongs to, in its identifier, and not what it
+     is about. The programme gives the subject, in the same terms as the calls from elsewhere. Its calls come with
+     'European Union' or 'EU cascade funding' as their area, which is where they are, not what they are about. */
+  var EU_TOPICS = { ERASMUS: 'Education', DIGITAL: 'Science and technology', CREA: 'Arts and humanities', EURATOM: 'Engineering and physical sciences', CERV: 'Social sciences',
+    EU4H: 'Medicine and health', LIFE: 'Environmental science', ERC: 'All fields', MSCA: 'All fields', EDF: 'Engineering and physical sciences', I3: 'Innovation and business',
+    SMP: 'Innovation and business', CEF: 'Engineering and physical sciences', JUST: 'Social sciences', AMIF: 'Social sciences', BMVI: 'Social sciences', ESF: 'Social sciences',
+    SOCPL: 'Social sciences', EMFAF: 'Environmental science', RFCS: 'Engineering and physical sciences', NDICI: 'International development' };
+  var HORIZON_TOPICS = { CL1: 'Medicine and health', HLTH: 'Medicine and health', CL2: 'Social sciences', CL3: 'Science and technology', CL4: 'Engineering and physical sciences',
+    CL5: 'Environmental science', CL6: 'Environmental science', NATURE: 'Environmental science', EIT: 'Innovation and business', EIC: 'Innovation and business',
+    EIE: 'Innovation and business', ERC: 'All fields', MSCA: 'All fields', WIDERA: 'Higher education', INFRA: 'Science and technology', RAISE: 'Science and technology',
+    JU: 'Science and technology', BRIDGING: 'Science and technology' };
+  function euTopic(detail) {
+    var code = String(detail || '').trim().split(/[,\s]/)[0], parts = code.split('-');
+    if (/^EuropeAid\//i.test(code)) return 'International development';
+    if (parts[0] === 'HORIZON') return parts[1] === 'MISS' ? (/CANCER/.test(code) ? 'Medicine and health' : 'Environmental science') : HORIZON_TOPICS[parts[1]] || 'Science and technology';
+    return EU_TOPICS[parts[0]] || 'Other programmes';
+  }
   function oppList(opts) {
     var m = me(), today = new Date().toISOString().slice(0, 10);
     var list = db.opps.filter(function (x) { return (!x.owner_id || db.profiles[x.owner_id]) && (!opts.kind || x.kind === opts.kind); }).map(function (x) {
       var v = clone(x), o = x.owner_id ? db.profiles[x.owner_id] : null, last = x.end || x.start || x.closes;
       v.owner = o ? lite(o) : null; v.ownerSample = !!(o && o.sample); v.from = fromOf(x);
       /* 'Social sciences: Law' is the area Law within Social sciences; an area with no colon stands on its own. */
-      var ga = /^([^:]{2,40}):\s+(.+)$/.exec(String(x.area || '').trim());
-      v.area = ga ? ga[1] : (x.area || ''); v.areaSlug = CQ.slug(v.area); v.sub = ga ? ga[2] : ''; v.subSlug = CQ.slug(v.sub);
+      var said = String(x.area || '').trim(), eu = /^(European Union|EU cascade funding)$/.test(said);
+      var ga = eu ? null : /^([^:]{2,40}):\s+(.+)$/.exec(said);
+      v.area = eu ? euTopic(x.detail) : ga ? ga[1] : (x.area || ''); v.areaSlug = CQ.slug(v.area); v.sub = ga ? ga[2] : ''; v.subSlug = CQ.slug(v.sub);
+      v.cascade = said === 'EU cascade funding';
+      v.region = regionOf(x.place); v.regionSlug = CQ.slug(v.region);
       v.interested = db.oppUsers.filter(function (u) { return u[0] === x.id; }).length;
       v.amInterested = !!m && has(db.oppUsers, x.id, m.id);
       v.mine = !!m && x.owner_id === m.id;
@@ -137,7 +174,7 @@
       v.when = x.closes && x.closes >= today ? x.closes : (x.start || x.closes || '');
       return v;
     }).filter(function (x) { return opts.when === 'any' || (opts.when === 'closed' ? x.closed : !x.closed); })
-      .filter(function (x) { return !opts.area || x.areaSlug === opts.area; });
+      .filter(function (x) { return (!opts.area || x.areaSlug === opts.area) && (!opts.region || x.regionSlug === opts.region); });
     list.sort(function (a, b) {
       var x = a.when || '9999', y = b.when || '9999';
       return opts.when === 'closed' ? (x < y ? 1 : x > y ? -1 : a.title.localeCompare(b.title)) : (x > y ? 1 : x < y ? -1 : a.title.localeCompare(b.title));
@@ -777,11 +814,24 @@
     /* Opportunities other than conferences: grants, hackathons, fellowships and positions ---- */
     opportunities: function (opts) { return ok(oppList(opts || {})); },
     /* The areas among them and how many there are in each, for the bar that selects one. */
+    /* The regions among them, most first, with what is open anywhere last: the first bar on a section that has more
+       than one. */
+    opportunityRegions: function (opts) {
+      opts = opts || {};
+      var by = {}, out = [];
+      oppList({ kind: opts.kind, when: opts.when }).forEach(function (x) {
+        var g = by[x.regionSlug];
+        if (!g) out.push(g = by[x.regionSlug] = { name: x.region, slug: x.regionSlug, count: 0 });
+        g.count++;
+      });
+      out.sort(function (a, b) { return (a.name === ANYWHERE) - (b.name === ANYWHERE) || b.count - a.count || a.name.localeCompare(b.name); });
+      return ok(out);
+    },
     opportunityAreas: function (opts) {
       opts = opts || {};
       var by = {}, out = [];
       function most(a, b) { return b.count - a.count || a.name.localeCompare(b.name); }
-      oppList({ kind: opts.kind, when: opts.when }).forEach(function (x) {
+      oppList({ kind: opts.kind, when: opts.when, region: opts.region }).forEach(function (x) {
         if (!x.areaSlug) return;
         var g = by[x.areaSlug];
         if (!g) out.push(g = by[x.areaSlug] = { name: x.area, slug: x.areaSlug, count: 0, areas: [], within: {} });
