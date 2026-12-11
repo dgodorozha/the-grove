@@ -337,10 +337,11 @@
   };
 
   /* Resources ---------------------------------------------------------------------------- */
-  /* The sections of the Resources tab, for now Datasets alone. Another section (software, teaching materials) is
+  /* The sections of the Resources tab: Datasets and Events. Another section (software, teaching materials) is
      a line here and a view of its own, as in Opportunities. */
   var RESOURCES = [
-    { key: 'datasets', label: 'Datasets', href: '#/resources/datasets', line: 'Datasets, benchmarks and corpora shared by people on The Grove' }
+    { key: 'datasets', label: 'Datasets', href: '#/resources/datasets', line: 'Datasets, benchmarks and corpora shared by people on The Grove' },
+    { key: 'events', label: 'Events', href: '#/resources/events', line: 'Lectures, seminars, workshops and meetings at universities, laboratories and research centres, soonest first' }
   ];
   function resourcesHead(key, counts, action) {
     var cur = RESOURCES.filter(function (x) { return x.key === key; })[0];
@@ -379,11 +380,11 @@
     mount: showCurrent,
     render: function (p) {
       DSORT = p.sort === 'used' ? 'used' : 'new';
-      return Promise.all([dataList(), CQ.store.datasets({ listed: true }), CQ.store.sources('datasets'), CQ.store.datasets({})]).then(function (r) {
+      return Promise.all([dataList(), CQ.store.datasets({ listed: true }), CQ.store.sources('datasets'), CQ.store.datasets({}), CQ.store.events({})]).then(function (r) {
         var html = r[0], listed = r[1];
         function link(k, label) { return '<a href="#/resources/datasets' + (k === 'used' ? '/used' : '') + '" aria-current="' + (DSORT === k) + '">' + label + '</a>'; }
         var order = link('new', 'Newest') + link('used', 'Most used');
-        return resourcesHead('datasets', { datasets: r[3].length + listed.length }, '<button class="btn" type="button" data-act="data-add">Share a dataset</button>') +
+        return resourcesHead('datasets', { datasets: r[3].length + listed.length, events: r[4].length }, '<button class="btn" type="button" data-act="data-add">Share a dataset</button>') +
           '<div class="lib"><div class="lib__top"><nav class="sidenav" aria-label="Order">' + order + '</nav>' +
             '<div><label class="sr" for="dataq">Search data</label><input class="input input--line input--big" id="dataq" type="search" placeholder="Search by title, format or person" value="' + esc(DQ) + '" data-input="data-q"></div></div>' +
           '<nav class="tabs only-narrow" aria-label="Order">' + order + '</nav>' +
@@ -447,5 +448,56 @@
     CQ.store.addDataset({ title: f.title.value, about: f.about.value, kind: f.kind.value, licence: f.licence.value, format: f.format.value, size: f.size.value, url: url, year: f.year.value })
       .then(function () { CQ.closeModal(); DQ = ''; CQ.go('#/resources/datasets'); CQ.toast('Dataset shared'); })
       .catch(function (e) { CQ.toast(e.message); f.title.focus(); });
+  };
+
+  /* Events -------------------------------------------------------------------------------- */
+  /* Lectures, seminars, workshops and meetings that The Grove lists from their organisers' pages (js/events.js).
+     Upcoming shows them all, soonest first, and Online those that can be followed online. The bar files them by
+     discipline, and within a discipline by area, as Conferences does. */
+  var ATTEND = { 'in person': 'In person', online: 'Online', both: 'In person and online' };
+  function eventItem(x, base, disc, sub) {
+    var title = x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : esc(x.title);
+    /* What is due, and by when. Once the day has passed it stays, in grey, as closed. */
+    var due = x.due ? '<p class="item__due' + (x.due.closed ? ' is-closed' : '') + '"><b>' + esc(x.due.what) + '</b> ' + (x.due.closed ? 'closed on ' : 'by ') + esc(CQ.dateRange(x.due.by)) + '</p>' : '';
+    return '<article class="item" data-event="' + esc(x.id) + '"><div class="item__meta"><b>' + esc(CQ.dateRange(x.start, x.end)) + '</b>' + (x.time ? '<span>' + esc(x.time) + '</span>' : '') + '<span>' + esc(x.place) + '</span></div>' +
+      '<div class="item__main"><h2>' + title + '</h2><p class="item__by">' + esc(x.host) + '</p>' + (x.about ? '<p class="item__sub">' + esc(x.about) + '</p>' : '') + due +
+      '<p class="item__foot"><span>' + esc(x.kind) + '</span>' + (ATTEND[x.attend] ? '<span>' + ATTEND[x.attend] + '</span>' : '') +
+        /* Where it is filed, as a way to the others filed there: the area if it has one, or else the discipline. */
+        (x.areaSlug ? (x.discSlug === disc && x.areaSlug === sub ? '' : '<a href="' + base + '/in/' + encodeURIComponent(x.discSlug) + '/' + encodeURIComponent(x.areaSlug) + '" data-area>' + esc(x.area) + '</a>') :
+          x.discSlug && x.discSlug !== disc ? '<a href="' + base + '/in/' + encodeURIComponent(x.discSlug) + '" data-area>' + esc(x.disc) + '</a>' : '') +
+        (x.take ? '<span>' + esc(x.take) + '</span>' : '') +
+        '<span>Listed by The Grove' + (x.checked ? ', checked ' + esc(CQ.dateRange(x.checked)) : '') + '</span>' +
+        (x.url ? '<a class="arrow" href="' + esc(x.url) + '" target="_blank" rel="noopener">Event page</a>' : '') +
+      '</p></div></article>';
+  }
+  CQ.views.events = {
+    nav: 'resources',
+    mount: showCurrent,
+    render: function (p) {
+      var online = p.when === 'online', disc = CQ.slug(p.area), sub = CQ.slug(p.sub), base = '#/resources/events' + (online ? '/online' : '');
+      return Promise.all([CQ.store.events({ online: online }), CQ.store.eventAreas({ online: online }), CQ.store.events({}), CQ.store.datasets({}), CQ.store.datasets({ listed: true })]).then(function (r) {
+        var all = r[0], discs = r[1];
+        function named(of, slug) { return of.filter(function (x) { return x.slug === slug; })[0]; }
+        /* What was chosen under Upcoming stays chosen under Online, even where nothing there can be followed online. */
+        var chosen = disc ? (named(discs, disc) || { name: p.area, slug: disc, count: 0, areas: [] }) : null;
+        if (chosen && !named(discs, disc)) discs = discs.concat([chosen]);
+        var within = chosen ? chosen.areas : [], inner = sub ? (named(within, sub) || { name: p.sub, slug: sub, count: 0 }) : null;
+        if (inner && !named(within, sub)) within = within.concat([inner]);
+        var list = !disc ? all : all.filter(function (x) { return x.discSlug === disc && (!sub || x.areaSlug === sub); });
+        var where = inner ? inner.name : chosen ? chosen.name : '', back = inner ? base + '/in/' + encodeURIComponent(disc) : base;
+        function link(k, label) { return '<a href="#/resources/events' + (k === 'online' ? '/online' : '') + (disc ? '/in/' + encodeURIComponent(disc) + (sub ? '/' + encodeURIComponent(sub) : '') : '') + '" aria-current="' + ((k === 'online') === online) + '">' + label + '</a>'; }
+        var tabs = link('upcoming', 'Upcoming') + link('online', 'Online');
+        var bar = (discs.length > 1 ? areaBar(base, discs, disc, all.length) : '') +
+          (chosen && within.length > 1 ? areaBar(base + '/in/' + encodeURIComponent(disc), within, sub, chosen.count, { label: chosen.name, all: 'All', path: '/', sub: true }) : '');
+        var body = list.length ? part('events/' + online + '/' + disc + '/' + sub, list.map(function (x) { return eventItem(x, base, disc, sub); })) :
+          where ? '<div class="empty lib__empty"><b>No ' + (online ? 'online ' : '') + 'events in ' + esc(where) + ' at the moment</b><p>The other areas may have something.</p><a class="btn btn--line" href="' + back + '">' + (inner ? 'Show all of ' + esc(chosen.name) : 'Show all areas') + '</a></div>' :
+          '<div class="empty lib__empty"><b>No ' + (online ? 'online' : 'upcoming') + ' events listed at the moment</b><p>Events are added as their organisers announce them.</p></div>';
+        return resourcesHead('events', { datasets: r[3].length + r[4].length, events: r[2].length }) +
+          '<div class="lib"><div class="lib__top' + (bar ? ' lib__top--bar' : ' lib__top--bare') + '"><nav class="sidenav" aria-label="Which events">' + tabs + '</nav><div>' + bar + '</div></div>' +
+          '<nav class="tabs only-narrow" aria-label="Which events">' + tabs + '</nav>' +
+          '<div class="lib__list">' + body + '</div>' +
+          '<p class="sources">The Grove lists these events from their organisers’ own pages and checked each on the day it gives. Times are those of the venue. Book, register or find the stream on the event’s page.</p></div>';
+      });
+    }
   };
 })();

@@ -703,6 +703,44 @@
       save(); return ok(true);
     },
 
+    /* Events: lectures, seminars, workshops and meetings that The Grove lists from their organisers' pages
+       (js/events.js). They are the same for every visitor and are not kept in the database. An event is listed
+       until its last day has passed, soonest first; online: true keeps those that can be followed online. */
+    events: function (opts) {
+      opts = opts || {};
+      var today = new Date().toISOString().slice(0, 10);
+      var list = (CQ.EVENTS || []).filter(function (e) {
+        return (e.end || e.start) >= today && (!opts.online || e.attend === 'online' || e.attend === 'both');
+      }).map(function (e) {
+        var v = clone(e), at = fieldOf(e.field);
+        v.disc = at[0]; v.discSlug = CQ.slug(at[0]); v.area = at[1]; v.areaSlug = CQ.slug(at[1]);
+        v.checked = CQ.EVENTS_CHECKED || '';
+        if (v.due) v.due.closed = v.due.by < today;
+        return v;
+      });
+      list.sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : a.title.localeCompare(b.title); });
+      return ok(list);
+    },
+    /* The disciplines that events are filed under, for the bar, with the areas within each, as for conferences. */
+    eventAreas: function (opts) {
+      return store.events(opts).then(function (list) {
+        var by = {}, out = [];
+        function most(a, b) { return b.count - a.count || a.name.localeCompare(b.name); }
+        list.forEach(function (e) {
+          if (!e.discSlug) return;
+          var d = by[e.discSlug];
+          if (!d) out.push(d = by[e.discSlug] = { name: e.disc, slug: e.discSlug, count: 0, areas: [], within: {} });
+          d.count++;
+          if (!e.areaSlug) return;
+          if (!d.within[e.areaSlug]) d.areas.push(d.within[e.areaSlug] = { name: e.area, slug: e.areaSlug, count: 0 });
+          d.within[e.areaSlug].count++;
+        });
+        out.forEach(function (d) { d.areas.sort(most); delete d.within; });
+        out.sort(most);
+        return out;
+      });
+    },
+
     /* Data: datasets, benchmarks and corpora shared by members -------------- */
     datasets: function (opts) {
       opts = opts || {};

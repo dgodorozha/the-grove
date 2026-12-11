@@ -20,6 +20,7 @@
     [/^conferences(?:\/(past))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?$/, 'conferences', ['when', 'area', 'sub']],
     [/^opportunities(?:\/([a-z]+)(?:\/(closed))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?)?$/, 'opportunities', ['kind', 'when', 'area', 'sub']],
     [/^resources(?:\/(datasets)(?:\/(used))?)?$/, 'resources', ['section', 'sort']],
+    [/^resources\/events(?:\/(online))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?$/, 'events', ['when', 'area', 'sub']],
     [/^analytics(?:\/(work|network))?$/, 'analytics', ['scope']],
     [/^messages(?:\/([^/]+))?$/, 'messages', ['id']],
     [/^nearby$/, 'nearby', []],
@@ -27,7 +28,7 @@
     [/^settings$/, 'settings', []],
     [/^more$/, 'more', []]
   ];
-  var TITLES = { feed: 'Feed', people: 'People', profile: 'Profile', institutions: 'Institutions', institution: 'Institution', lab: 'Groups and Labs', analytics: 'Analytics', communities: 'Communities', communitiesAll: 'Communities', publications: 'Opportunities', conferences: 'Opportunities', opportunities: 'Opportunities', resources: 'Resources', messages: 'Messages', nearby: 'Nearby', search: 'Search', settings: 'Settings', more: 'More', join: 'Set up your profile' };
+  var TITLES = { feed: 'Feed', people: 'People', profile: 'Profile', institutions: 'Institutions', institution: 'Institution', lab: 'Groups and Labs', analytics: 'Analytics', communities: 'Communities', communitiesAll: 'Communities', publications: 'Opportunities', conferences: 'Opportunities', opportunities: 'Opportunities', resources: 'Resources', events: 'Resources', messages: 'Messages', nearby: 'Nearby', search: 'Search', settings: 'Settings', more: 'More', join: 'Set up your profile' };
 
   /* Addresses that have moved. The old address still leads to the page, and the address bar then shows the new one. */
   var MOVED = [[/^data(\/used)?$/, function (m) { return 'resources/datasets' + (m[1] || ''); }]];
