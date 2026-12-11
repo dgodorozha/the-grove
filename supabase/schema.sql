@@ -126,14 +126,24 @@ create table if not exists public.comments (
 );
 create index if not exists comments_post_idx on public.comments (post_id);
 
+-- A community can belong to an institution, and to one of its departments. A private one can be read only by its
+-- members and by whoever started it, who lets people in when they ask (community_requests).
 create table if not exists public.communities (
-  id          text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
-  name        text not null check (char_length(name) between 1 and 120),
-  theme       text not null default 'General' check (char_length(theme) <= 60),
-  description text not null default '' check (char_length(description) <= 600),
-  created_by  text references public.profiles (id) on delete set null,
-  created_at  timestamptz not null default now()
+  id             text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
+  name           text not null check (char_length(name) between 1 and 120),
+  theme          text not null default 'General' check (char_length(theme) <= 60),
+  description    text not null default '' check (char_length(description) <= 600),
+  created_by     text references public.profiles (id) on delete set null,
+  institution_id text references public.institutions (id) on delete set null,
+  department     text not null default '' check (char_length(department) <= 120),
+  private        boolean not null default false,
+  created_at     timestamptz not null default now()
 );
+-- Added on 11 December 2026, for a database made before then.
+alter table public.communities add column if not exists institution_id text references public.institutions (id) on delete set null;
+alter table public.communities add column if not exists department text not null default '' check (char_length(department) <= 120);
+alter table public.communities add column if not exists private boolean not null default false;
+create index if not exists communities_institution_idx on public.communities (institution_id);
 create table if not exists public.channels (
   id           text primary key check (id ~ '^[a-z0-9_]{2,90}$'),
   community_id text not null references public.communities (id) on delete cascade,
@@ -147,6 +157,14 @@ create table if not exists public.memberships (
   profile_id   text not null references public.profiles (id) on delete cascade,
   primary key (community_id, profile_id)
 );
+-- Someone asking to join a private community. Only they and whoever started the community can see it.
+create table if not exists public.community_requests (
+  community_id text not null references public.communities (id) on delete cascade,
+  profile_id   text not null references public.profiles (id) on delete cascade,
+  created_at   timestamptz not null default now(),
+  primary key (community_id, profile_id)
+);
+create index if not exists community_requests_profile_idx on public.community_requests (profile_id);
 create table if not exists public.channel_messages (
   id         text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
   channel_id text not null references public.channels (id) on delete cascade,
@@ -349,6 +367,17 @@ create or replace function private.in_conversation(conversation text) returns bo
 language sql stable security definer set search_path = '' as
 $$ select exists (select 1 from public.conversations c where c.id = conversation and private.me() in (c.a, c.b)) $$;
 
+-- Whether the caller belongs to a community: a member of it, or whoever started it.
+create or replace function private.in_community(community text) returns boolean
+language sql stable security definer set search_path = '' as
+$$ select exists (select 1 from public.memberships m where m.community_id = community and m.profile_id = private.me())
+       or exists (select 1 from public.communities c where c.id = community and c.created_by = private.me()) $$;
+
+-- The community a channel belongs to.
+create or replace function private.channel_community(channel text) returns text
+language sql stable security definer set search_path = '' as
+$$ select community_id from public.channels where id = channel $$;
+
 -- A date on a new record is taken from the member's device. If it is more than five minutes out, the
 -- database's own clock is used instead, and a date is never changed afterwards. The SQL editor is left alone.
 create or replace function private.stamp() returns trigger
@@ -383,7 +412,7 @@ begin
 end $$;
 
 do $$ declare t text; begin
-  foreach t in array array['posts', 'comments', 'channel_messages', 'direct_messages', 'labs', 'datasets', 'opportunities', 'events'] loop
+  foreach t in array array['posts', 'comments', 'channel_messages', 'direct_messages', 'labs', 'datasets', 'opportunities', 'events', 'community_requests'] loop
     execute format('drop trigger if exists stamp on public.%I', t);
     execute format('create trigger stamp before insert or update on public.%I for each row execute function private.stamp()', t);
   end loop;
@@ -395,28 +424,46 @@ create trigger check_orcid before insert or update on public.profiles for each r
 
 do $$ declare t text; begin
   foreach t in array array['institutions', 'profiles', 'member_settings', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments',
-    'communities', 'channels', 'memberships', 'channel_messages', 'conversations', 'direct_messages', 'conferences', 'conference_attendees',
+    'communities', 'channels', 'memberships', 'community_requests', 'channel_messages', 'conversations', 'direct_messages', 'conferences', 'conference_attendees',
     'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings', 'sources', 'preprints', 'news'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from anon, authenticated', t);
   end loop;
   -- what anyone can read
-  foreach t in array array['institutions', 'profiles', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments', 'communities', 'channels',
-    'memberships', 'channel_messages', 'conferences', 'conference_attendees', 'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings',
+  foreach t in array array['institutions', 'profiles', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments', 'communities',
+    'conferences', 'conference_attendees', 'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings',
     'sources', 'preprints', 'news'] loop
     execute format('grant select on table public.%I to anon, authenticated', t);
     execute format('drop policy if exists "Anyone can read" on public.%I', t);
     execute format('create policy "Anyone can read" on public.%I for select to anon, authenticated using (true)', t);
   end loop;
+  -- The channels, members and messages of a public community can be read by anyone; those of a private one only by
+  -- its members and by whoever started it (the rules below). Anyone can see that a private community exists, what it
+  -- is for and who started it, so that they can ask to join.
+  foreach t in array array['channels', 'memberships', 'channel_messages'] loop
+    execute format('grant select on table public.%I to anon, authenticated', t);
+    execute format('drop policy if exists "Anyone can read" on public.%I', t);
+  end loop;
+  drop policy if exists "Anyone reads a public community" on public.channels;
+  create policy "Anyone reads a public community" on public.channels for select to anon, authenticated
+    using (exists (select 1 from public.communities c where c.id = channels.community_id and not c.private));
+  drop policy if exists "Anyone reads a public community" on public.memberships;
+  create policy "Anyone reads a public community" on public.memberships for select to anon, authenticated
+    using (exists (select 1 from public.communities c where c.id = memberships.community_id and not c.private));
+  drop policy if exists "Anyone reads a public community" on public.channel_messages;
+  create policy "Anyone reads a public community" on public.channel_messages for select to anon, authenticated
+    using (exists (select 1 from public.channels ch join public.communities c on c.id = ch.community_id where ch.id = channel_messages.channel_id and not c.private));
   -- what a member can add to, change and remove (the policies below say which rows)
   foreach t in array array['institutions', 'publications', 'labs', 'posts', 'communities', 'opportunities', 'datasets', 'events', 'member_settings'] loop
     execute format('grant insert, update, delete on table public.%I to authenticated', t);
   end loop;
-  foreach t in array array['follows', 'lab_members', 'post_likes', 'comments', 'channels', 'memberships', 'channel_messages', 'conversations', 'conferences',
+  foreach t in array array['follows', 'lab_members', 'post_likes', 'comments', 'channels', 'memberships', 'community_requests', 'channel_messages', 'conversations', 'conferences',
     'conference_attendees', 'opportunity_interest', 'dataset_users'] loop
     execute format('grant insert, delete on table public.%I to authenticated', t);
   end loop;
 end $$;
+-- A request to join can be read by the person asking and by whoever started the community, and by nobody else.
+grant select on table public.community_requests to authenticated;
 grant usage on schema public to anon, authenticated;
 grant select on table public.member_settings, public.conversations, public.direct_messages to authenticated;
 -- A paper: a member sets these columns and no others, so the mark that says a paper has been retracted is set only
@@ -445,8 +492,8 @@ grant delete on table public.profiles to authenticated;
 grant insert on table public.direct_messages to authenticated;
 grant update (read_at) on table public.direct_messages to authenticated;
 
-revoke all on function private.me(), private.in_conversation(text), private.stamp(), private.check_orcid() from public;
-grant execute on function private.me(), private.in_conversation(text) to authenticated;
+revoke all on function private.me(), private.in_conversation(text), private.in_community(text), private.channel_community(text), private.stamp(), private.check_orcid() from public;
+grant execute on function private.me(), private.in_conversation(text), private.in_community(text), private.channel_community(text) to authenticated;
 revoke all on function public.delete_account() from public, anon;
 grant execute on function public.delete_account() to authenticated;
 
@@ -488,9 +535,17 @@ declare
     ['communities', 'Whoever started a community removes it', 'delete', 'created_by = (select private.me())', ''],
     ['channels', 'A member of a community adds a channel', 'insert', '', 'exists (select 1 from public.memberships m where m.community_id = channels.community_id and m.profile_id = (select private.me())) or exists (select 1 from public.communities c where c.id = channels.community_id and c.created_by = (select private.me()))'],
     ['channels', 'Whoever started a community removes a channel', 'delete', 'exists (select 1 from public.communities c where c.id = channels.community_id and c.created_by = (select private.me()))', ''],
-    ['memberships', 'A member joins as themselves', 'insert', '', 'profile_id = (select private.me())'],
+    ['channels', 'Members read their private community', 'select', 'private.in_community(community_id)', ''],
+    ['memberships', 'A member joins as themselves', 'insert', '', 'profile_id = (select private.me()) and exists (select 1 from public.communities c where c.id = memberships.community_id and (not c.private or c.created_by = (select private.me())))'],
+    ['memberships', 'Whoever started a private community lets in someone who asked', 'insert', '', 'exists (select 1 from public.communities c where c.id = memberships.community_id and c.created_by = (select private.me())) and exists (select 1 from public.community_requests r where r.community_id = memberships.community_id and r.profile_id = memberships.profile_id)'],
     ['memberships', 'A member leaves', 'delete', 'profile_id = (select private.me())', ''],
-    ['channel_messages', 'A member writes as themselves', 'insert', '', 'author_id = (select private.me())'],
+    ['memberships', 'Whoever started a community removes a member', 'delete', 'exists (select 1 from public.communities c where c.id = memberships.community_id and c.created_by = (select private.me()))', ''],
+    ['memberships', 'Members see who belongs to their private community', 'select', 'profile_id = (select private.me()) or private.in_community(community_id)', ''],
+    ['community_requests', 'A member asks to join a private community', 'insert', '', 'profile_id = (select private.me()) and exists (select 1 from public.communities c where c.id = community_requests.community_id and c.private) and not private.in_community(community_id)'],
+    ['community_requests', 'The asker and whoever started the community see a request', 'select', 'profile_id = (select private.me()) or exists (select 1 from public.communities c where c.id = community_requests.community_id and c.created_by = (select private.me()))', ''],
+    ['community_requests', 'The asker withdraws, or whoever started the community answers', 'delete', 'profile_id = (select private.me()) or exists (select 1 from public.communities c where c.id = community_requests.community_id and c.created_by = (select private.me()))', ''],
+    ['channel_messages', 'Members read their private community', 'select', 'private.in_community(private.channel_community(channel_id))', ''],
+    ['channel_messages', 'A member writes as themselves', 'insert', '', 'author_id = (select private.me()) and private.in_community(private.channel_community(channel_id))'],
     ['channel_messages', 'A member removes their own message', 'delete', 'author_id = (select private.me())', ''],
     ['conversations', 'Only the two people in it can see a conversation', 'select', '(select private.me()) in (a, b)', ''],
     ['conversations', 'A member opens a conversation they are part of', 'insert', '', '(select private.me()) in (a, b)'],

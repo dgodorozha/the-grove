@@ -11,7 +11,7 @@
     [/^people$/, 'people', []],
     [/^u\/([^/]+)(?:\/(publications|data|about))?$/, 'profile', ['id', 'tab']],
     [/^institutions(?:\/(groups))?$/, 'institutions', ['section']],
-    [/^i\/([^/]+)(?:\/(posts|publications|groups|about))?$/, 'institution', ['id', 'tab']],
+    [/^i\/([^/]+)(?:\/(groups|people|communities|posts|publications|about)(?:\/([^/]+))?)?$/, 'institution', ['id', 'tab', 'dept']],
     [/^g\/([^/]+)(?:\/(posts|publications|about))?$/, 'lab', ['id', 'tab']],
     [/^communities$/, 'communities', []],
     [/^communities\/all(?:\/(.+))?$/, 'communitiesAll', ['theme']],
@@ -64,19 +64,19 @@
   }
   function shellHTML(me) {
     var preview = CQ.store.mode === 'local' ? '<button class="pill" type="button" data-act="preview-info">Preview</button>' : '';
-    var unread = '<span class="count" data-unread hidden></span>';
+    var unread = '<span class="count" data-unread hidden></span>', asks = '<span class="count" data-asks hidden></span>';
     var corner = me ? '<details class="menu"><summary aria-label="Your account" data-me-av>' + CQ.avatar(me, '', true) + '</summary>' +
       '<div class="menu__list"><div data-me>' + meCard(me) + '</div><a href="#/analytics/work">Your analytics</a><a href="#/settings">Settings</a><button type="button" data-act="signout">Sign out</button></div></details>' :
       '<button class="btn btn--small" type="button" data-act="sign-in">Sign in</button>';
     return '<div class="shell">' +
       '<header class="topnav"><div class="topnav__brand">' + CQ.brand(false, me ? '#/feed' : '#/') + preview + '</div>' +
         '<nav class="topnav__links" aria-label="Main">' + topLink('#/feed', 'feed', 'Feed') + topLink('#/people', 'people', 'People') + topLink('#/institutions', 'institutions', 'Institutions') +
-          topLink('#/communities', 'communities', 'Communities') + topLink('#/opportunities', 'opportunities', 'Opportunities') + topLink('#/resources', 'resources', 'Resources') + topLink('#/analytics', 'analytics', 'Analytics') + topLink('#/messages', 'messages', 'Messages', unread) + topLink('#/nearby', 'nearby', 'Nearby', '<span class="soon">soon</span>') + '</nav>' +
+          topLink('#/communities', 'communities', 'Communities', asks) + topLink('#/opportunities', 'opportunities', 'Opportunities') + topLink('#/resources', 'resources', 'Resources') + topLink('#/analytics', 'analytics', 'Analytics') + topLink('#/messages', 'messages', 'Messages', unread) + topLink('#/nearby', 'nearby', 'Nearby', '<span class="soon">soon</span>') + '</nav>' +
         '<div class="topnav__side">' + searchForm('q-nav') + corner + '</div>' +
       '</header>' +
       '<div class="topbar">' + CQ.brand(false, me ? '#/feed' : '#/') + searchForm('q-top') + (me ? preview : '<button class="btn btn--small" type="button" data-act="sign-in">Sign in</button>') + '</div>' +
       '<div class="main"><main id="view" class="view" tabindex="-1"></main></div>' +
-      '<nav class="tabbar" aria-label="Main">' + tabLink('#/feed', 'feed', 'feed', 'Feed') + tabLink('#/people', 'people', 'people', 'People') + tabLink('#/communities', 'communities', 'hash', 'Communities') +
+      '<nav class="tabbar" aria-label="Main">' + tabLink('#/feed', 'feed', 'feed', 'Feed') + tabLink('#/people', 'people', 'people', 'People') + tabLink('#/communities', 'communities', 'hash', 'Communities', asks) +
         tabLink('#/messages', 'messages', 'msg', 'Messages', unread) + tabLink('#/more', 'more', 'more', 'More') + '</nav>' +
     '</div>';
   }
@@ -92,7 +92,7 @@
   };
   /* What needs an account. Everything else can be read by anyone. */
   var ACCOUNT_ACTIONS = ['like', 'delete-post', 'follow', 'follow-hero', 'dm-open', 'dm-new', 'inst-add', 'inst-mine', 'lab-add', 'lab-join', 'lab-remove', 'conf-going', 'conf-remove',
-    'community-new', 'community-join', 'community-leave', 'channel-new', 'nearby-notify', 'import-lookup', 'import-scholar', 'pub-remove', 'data-add', 'data-use', 'data-remove', 'cover-remove', 'opp-add', 'opp-interest', 'opp-remove',
+    'community-new', 'community-join', 'community-leave', 'community-ask', 'community-unask', 'community-asks', 'ask-answer', 'member-remove', 'channel-new', 'nearby-notify', 'import-lookup', 'import-scholar', 'pub-remove', 'data-add', 'data-use', 'data-remove', 'cover-remove', 'opp-add', 'opp-interest', 'opp-remove',
     'event-add', 'event-remove'];
   var ACCOUNT_FORMS = ['post', 'comment', 'channel-send', 'dm-send', 'community-new', 'channel-new', 'inst-create', 'lab-create', 'data-add', 'opp-add', 'event-add', 'settings-profile'];
   /* Whether signing in through orcid.org is on offer: always in the preview, and on the hosted site once it is set up. */
@@ -123,9 +123,13 @@
       if (a.dataset.nav === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
   }
+  /* Unread messages beside Messages, and beside Communities the people waiting to be let into a private community
+     that the member started. */
   CQ.updateUnread = function () {
-    return CQ.store.unreadCount().then(function (n) {
-      Array.prototype.forEach.call(document.querySelectorAll('[data-unread]'), function (el) { el.textContent = n; el.hidden = !n; });
+    function show(sel, n, label) { Array.prototype.forEach.call(document.querySelectorAll(sel), function (el) { el.textContent = n; el.hidden = !n; if (label) el.setAttribute('aria-label', label(n)); }); }
+    return Promise.all([CQ.store.unreadCount(), CQ.store.asksCount()]).then(function (r) {
+      show('[data-unread]', r[0]);
+      show('[data-asks]', r[1], function (n) { return CQ.plural(n, 'request', 'requests') + ' to join'; });
     });
   };
   CQ.reloadMe = function () {
@@ -228,7 +232,7 @@
   document.addEventListener('click', function (e) { if (!(e.target.closest && e.target.closest('.menu'))) closeMenu(); });
   window.addEventListener('hashchange', function () { CQ.closeModal(); CQ.render({ focus: true }); if (ready && CQ.backend) CQ.backend.freshen(); });
   CQ.store.onChange(function (type) {
-    if (type === 'dm' || type === 'unread') CQ.updateUnread();
+    if (type === 'dm' || type === 'unread' || type === 'asks') CQ.updateUnread();
     /* Hosted: something new arrived from the database. Show it, unless that would disturb someone who is writing. */
     if (type === 'remote') {
       CQ.updateUnread();

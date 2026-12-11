@@ -416,6 +416,21 @@
       community('c_geometry', 'Geometry and diffusion', 'Mathematics', 'Generative models on manifolds and the geometry behind them.', 'p_tomasz',
         [['general', 'Open discussion'], ['papers', 'New work worth reading']])
     ].forEach(function (c) { communities[c.id] = c; });
+    /* Communities of an institution, for the whole of it or for one department. Anyone can read a public one; a
+       private one is read only by its members, and whoever started it lets people in. */
+    function local(c, institution, department, closed) { c.institution_id = institution; c.department = department; c.private = !!closed; communities[c.id] = c; }
+    local(community('c_lse_computing', 'Research computing at LSE', 'Computing', 'Clusters, GPUs and storage at the School: what is available and how to get time on it.', 'p_sofia',
+      [['general', 'Open discussion'], ['help', 'Ask for help']]), 'i_lse', '', false);
+    local(community('c_lse_stats', 'Statistics research students and staff', 'Methods', 'Seminars, reading and questions in the Department of Statistics.', 'p_sofia',
+      [['general', 'Open discussion'], ['seminars', 'Talks in the department']]), 'i_lse', 'Department of Statistics', false);
+    local(community('c_lse_shrinkage', 'Shrinkage reading group', 'Mathematics', 'A small reading group on covariance shrinkage. One paper a fortnight, read before we meet.', 'p_sofia',
+      [['general', 'Planning and papers']]), 'i_lse', 'Department of Statistics', true);
+    local(community('c_lse_liquidity', 'Liquidity and stress testing', 'Social sciences', 'Work in progress on liquidity risk, shared before it is ready for seminars.', 'p_elena',
+      [['general', 'Drafts and questions']]), 'i_lse', 'Department of Finance', true);
+    local(community('c_ox_text', 'Political text at Oxford', 'Social sciences', 'Corpora, annotation and methods for political text in the department.', 'p_amara',
+      [['general', 'Open discussion'], ['data', 'Corpora and data sets']]), 'i_oxford', 'Department of Politics and International Relations', false);
+    /* Someone has asked to join the private reading group that the sample member started. */
+    var requests = [{ community_id: 'c_lse_shrinkage', profile_id: 'p_tomasz', created_at: ago(3 * H) }];
 
     var memberships = [
       ['c_eval', 'p_aisha'], ['c_eval', 'p_sofia'], ['c_eval', 'p_amara'], ['c_eval', 'p_rahul'], ['c_eval', 'p_mei'], ['c_eval', 'p_tomasz'],
@@ -423,7 +438,12 @@
       ['c_law', 'p_hannah'], ['c_law', 'p_elena'],
       ['c_hpc', 'p_mei'], ['c_hpc', 'p_daniel'], ['c_hpc', 'p_sofia'], ['c_hpc', 'p_lukas'],
       ['c_css', 'p_amara'], ['c_css', 'p_carlos'], ['c_css', 'p_aisha'],
-      ['c_geometry', 'p_tomasz'], ['c_geometry', 'p_sofia']
+      ['c_geometry', 'p_tomasz'], ['c_geometry', 'p_sofia'],
+      ['c_lse_computing', 'p_sofia'], ['c_lse_computing', 'p_elena'],
+      ['c_lse_stats', 'p_sofia'],
+      ['c_lse_shrinkage', 'p_sofia'],
+      ['c_lse_liquidity', 'p_elena'],
+      ['c_ox_text', 'p_amara'], ['c_ox_text', 'p_aisha']
     ];
 
     var cm = [];
@@ -452,6 +472,13 @@
     say('ch_law_cases', 'p_elena', 2 * D + 5 * H, 'Is there a readable summary of the latest consultation on stablecoin custody?');
     say('ch_css_general', 'p_amara', 6 * D, 'Welcome to the community. Share what you are working on.');
     say('ch_css_jobs', 'p_carlos', 2 * D, 'Workshop on causal inference with text as data, London, 14 - 15 May. Abstracts due on 20 February.');
+    say('ch_lse_computing_general', 'p_sofia', 2 * D + 3 * H, 'For anyone at the School who runs jobs on shared machines. Say what you run and where you queue.');
+    say('ch_lse_computing_general', 'p_elena', D + 2 * H, 'Stress tests on the cluster, mostly overnight. Is anyone else waiting days for the GPU partition?');
+    say('ch_lse_stats_seminars', 'p_sofia', 30 * H, 'The departmental seminar moves to Thursdays at 2pm from next term.');
+    say('ch_lse_shrinkage_general', 'p_sofia', 2 * D, 'First paper: the original linear shrinkage estimator. We meet in a fortnight.');
+    say('ch_lse_liquidity_general', 'p_elena', 3 * D, 'Draft of the funding liquidity section is up. Comments by Friday, please.');
+    say('ch_ox_text_general', 'p_amara', 4 * D, 'Welcome. This is for anyone in the department working with political text.');
+    say('ch_ox_text_data', 'p_aisha', 2 * D + 6 * H, 'We have cleaned transcripts of committee hearings if anyone needs them.');
 
     var conversations = [
       { id: 'cv_1', a: 'p_sofia', b: 'p_amara' },
@@ -588,7 +615,7 @@
 
     return {
       version: 2, meId: null, profiles: profiles, pubs: pubs, institutions: institutions, follows: follows, posts: posts, comments: comments,
-      communities: communities, memberships: memberships, cmessages: cm, conversations: conversations, dms: dms, conferences: conferences, attending: [],
+      communities: communities, memberships: memberships, requests: requests, cmessages: cm, conversations: conversations, dms: dms, conferences: conferences, attending: [],
       labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, events: events, nearbyNotify: false,
       sources: sources, preprints: preprints, news: news, lookups: lookups
     };

@@ -406,19 +406,22 @@
         }).join('') + '</ul><p class="muted">' + list.length + (d.total > list.length ? ' of ' + CQ.num(d.total) : '') + ', from <a href="' + esc(d.more || 'https://gtr.ukri.org/') + '" target="_blank" rel="noopener">UKRI Gateway to Research</a>.</p>';
     }).catch(function (e) { box.innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
   };
+  /* An institution's page opens on its groups and labs, then its people, then the communities where they talk. */
+  var INST_TABS = ['groups', 'people', 'communities', 'posts', 'publications', 'about'];
   CQ.views.institution = {
     flush: true,
     render: function (p) {
-      var tab = p.tab || 'people';
+      var tab = INST_TABS.indexOf(p.tab) !== -1 ? p.tab : 'groups';
       return CQ.store.institution(p.id).then(function (i) {
         if (!i) return '<div class="view">' + CQ.pageHead('Institution not found') + '<div class="empty"><b>There is no page at this address</b><a class="btn" href="#/institutions">Browse institutions</a></div></div>';
-        return (tab === 'posts' ? CQ.store.feed({ institutionId: i.id }) : tab === 'publications' ? CQ.store.allPublications({ institutionId: i.id }) : Promise.resolve(null)).then(function (posts) {
+        return (tab === 'posts' ? CQ.store.feed({ institutionId: i.id }) : tab === 'publications' ? CQ.store.allPublications({ institutionId: i.id }) : tab === 'communities' ? CQ.store.communities({ institutionId: i.id }) : Promise.resolve(null)).then(function (posts) {
           var links = [];
           if (i.website) links.push('<a href="' + esc(i.website) + '" target="_blank" rel="noopener">' + esc(i.website.replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>');
           if (i.ror) links.push('<a href="https://ror.org/' + esc(i.ror) + '" target="_blank" rel="noopener">ROR ' + esc(i.ror) + '</a>');
           function chip(n, label) { return '<li><b>' + CQ.num(n) + '</b><span>' + label + '</span></li>'; }
-          function t(k, label, n) { return '<a href="#/i/' + esc(i.id) + (k === 'people' ? '' : '/' + k) + '" aria-current="' + (tab === k) + '">' + label + (n !== undefined ? '<span class="n">' + n + '</span>' : '') + '</a>'; }
+          function t(k, label, n) { return '<a href="#/i/' + esc(i.id) + (k === 'groups' ? '' : '/' + k) + '" aria-current="' + (tab === k) + '">' + label + (n !== undefined ? '<span class="n">' + n + '</span>' : '') + '</a>'; }
           var body = tab === 'groups' ? '<ul class="brandgrid">' + i.labs.map(CQ.labTileHTML).join('') + CQ.labAddTileHTML(i.id) + '</ul>' :
+            tab === 'communities' ? CQ.instCommunitiesHTML(i, posts, p.dept || '') :
             tab === 'people' ? (i.members.length ? '<ul class="grid">' + i.members.map(personCard).join('') + '</ul>' : '<div class="empty"><b>Nobody from here has joined yet</b><p>If you work or study here, make it your institution and you will be the first.</p></div>') :
             tab === 'posts' ? '<div style="max-width:760px">' + CQ.postsHTML(posts, 'No posts from this institution yet', 'Posts by its members will appear here.') + '</div>' :
             tab === 'publications' ? (posts.length ? '<div class="lib__list">' + posts.map(CQ.pubItemHTML).join('') + '</div>' : '<div class="empty"><b>No publications listed yet</b><p>Papers on the profiles of its members will appear here.</p></div>') :
@@ -429,8 +432,9 @@
           return '<section class="hero hero--brand"' + CQ.brandStyle(i) + '><div class="hero__top"><p class="hero__context">' + esc(i.type || 'Institution') + (i.city ? ' in ' + esc(i.city) + (i.country ? ', ' + esc(i.country) : '') : '') + ((i.groups || []).length ? '<span class="pill">' + esc(i.groups[0]) + '</span>' : '') + '</p>' +
             '<div class="hero__actions">' + (i.isMine ? '<span class="btn btn--ghost" aria-disabled="true" style="cursor:default">' + CQ.icon('check') + 'Your institution</span>' : '<button class="btn btn--white" type="button" data-act="inst-mine" data-id="' + esc(i.id) + '">Make this my institution</button>') + '</div></div>' +
             '<div class="hero__id"><h1 style="max-width:22ch">' + esc(i.name) + '</h1>' + (links.length ? '<div class="hero__links">' + links.join('') + '</div>' : '') + '</div></section>' +
-            '<ul class="stats">' + chip(i.memberCount, 'members') + chip(i.postCount, 'posts') + chip(i.pubCount, 'publications') + '</ul>' +
-            '<div class="under-hero"><nav class="tabs" aria-label="Institution sections">' + t('people', 'People', i.memberCount) + t('posts', 'Posts', i.postCount) + t('publications', 'Publications', i.pubCount) + t('groups', 'Groups and Labs', i.labs.length) + t('about', 'About') + '</nav>' + body + '</div>';
+            '<ul class="stats">' + chip(i.labs.length, i.labs.length === 1 ? 'group or lab' : 'groups and labs') + chip(i.memberCount, 'members') + chip(i.postCount, 'posts') + chip(i.pubCount, 'publications') + '</ul>' +
+            '<div class="under-hero"><nav class="tabs" aria-label="Institution sections">' + t('groups', 'Groups and Labs', i.labs.length) + t('people', 'People', i.memberCount) + t('communities', 'Communities', i.communityCount) +
+              t('posts', 'Posts', i.postCount) + t('publications', 'Publications', i.pubCount) + t('about', 'About') + '</nav>' + body + '</div>';
         });
       });
     }

@@ -35,6 +35,17 @@
     if (!d.datasets) { d.datasets = fresh.datasets.filter(function (x) { return d.profiles[x.owner_id]; }); d.datasetUsers = fresh.datasetUsers.filter(function (x) { return d.profiles[x[1]]; }); }
     if (!d.opps) { d.opps = fresh.opps.filter(function (x) { return x.owner_id && d.profiles[x.owner_id]; }); d.oppUsers = fresh.oppUsers.filter(function (x) { return d.profiles[x[1]]; }); }
     if (!d.events) d.events = fresh.events.filter(function (x) { return d.profiles[x.owner_id]; });
+    /* Communities of an institution or a department, and requests to join a private one (11 December 2026). */
+    if (!d.requests) {
+      d.requests = fresh.requests.filter(function (r) { return d.profiles[r.profile_id]; });
+      Object.keys(fresh.communities).forEach(function (k) {
+        if (d.communities[k]) return;
+        var chans = fresh.communities[k].channels.map(function (ch) { return ch.id; });
+        d.communities[k] = fresh.communities[k];
+        fresh.memberships.forEach(function (x) { if (x[0] === k && d.profiles[x[1]]) d.memberships.push(x); });
+        fresh.cmessages.forEach(function (x) { if (chans.indexOf(x.channel_id) !== -1 && d.profiles[x.author_id]) d.cmessages.push(x); });
+      });
+    }
     /* What The Grove lists itself is taken from the seed each time, so a corrected date reaches saved copies. */
     var listed = {};
     fresh.opps.forEach(function (x) { if (!x.owner_id) listed[x.id] = x; });
@@ -162,6 +173,41 @@
   function byNewest(a, b) { return a.created_at < b.created_at ? 1 : -1; }
   function byOldest(a, b) { return a.created_at > b.created_at ? 1 : -1; }
   function slug(s) { return norm(s).replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'x'; }
+  /* Communities: who belongs, who can read, and who has asked to join. */
+  function inCommunity(c, m) { return !!m && (c.created_by === m.id || has(db.memberships, c.id, m.id)); }
+  function seesCommunity(c, m) { return !c.private || inCommunity(c, m); }
+  function asked(id, profileId) { return (db.requests || []).some(function (r) { return r.community_id === id && r.profile_id === profileId; }); }
+  function communityOfChannel(channelId) {
+    var ks = Object.keys(db.communities);
+    for (var i = 0; i < ks.length; i++) if ((db.communities[ks[i]].channels || []).some(function (ch) { return ch.id === channelId; })) return db.communities[ks[i]];
+    return null;
+  }
+  function commView(c, m) {
+    var v = clone(c), sees = seesCommunity(c, m), i = inst(c.institution_id), by = c.created_by && db.profiles[c.created_by];
+    v.private = !!c.private; v.department = c.department || ''; v.institution_id = i ? i.id : '';
+    v.institution_name = i ? i.name : ''; v.institution_short = i ? i.short || i.name : '';
+    v.sees = sees;
+    v.channels = sees ? c.channels || [] : [];
+    v.memberCount = sees ? db.memberships.filter(function (x) { return x[0] === c.id; }).length : null;
+    v.joined = !!m && has(db.memberships, c.id, m.id);
+    v.mine = !!m && c.created_by === m.id;
+    v.asked = !!m && !v.joined && asked(c.id, m.id);
+    v.asks = v.mine ? (db.requests || []).filter(function (r) { return r.community_id === c.id && db.profiles[r.profile_id]; }).length : 0;
+    v.by = by ? lite(by) : null;
+    return v;
+  }
+  /* A department is written as members write it, and takes the spelling of one already used at the same institution,
+     so that "statistics" and "Statistics" are one department. */
+  function department(institutionId, name) {
+    var t = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!t) return '';
+    var ks = Object.keys(db.communities);
+    for (var i = 0; i < ks.length; i++) {
+      var c = db.communities[ks[i]];
+      if (c.institution_id === institutionId && c.department && norm(c.department) === norm(t)) return c.department;
+    }
+    return t;
+  }
   /* The field of a conference is a discipline, or 'Discipline: Area'. One written before disciplines were kept, or
      typed by a member, is placed by its words: anything about computing is an area of computer science. */
   var COMPUTING = /comput|machine learning|artificial intelligence|data mining|database|software|network|security|graphics|multimedia|robot|reinforcement learning|learning theory|natural language|information retrieval|speech|signal processing|data science/i;
@@ -374,6 +420,7 @@
       v.pubCount = db.pubs.filter(function (p) { return ids.indexOf(p.profile_id) !== -1; }).length;
       v.isMine = !!m && m.institution_id === id;
       v.labs = Object.keys(db.labs).map(function (k) { return db.labs[k]; }).filter(function (g) { return g.institution_id === id; }).map(labView).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      v.communityCount = Object.keys(db.communities).filter(function (k) { return db.communities[k].institution_id === id; }).length;
       return ok(v);
     },
     setMyInstitution: function (id) { var m = needMe(); m.institution_id = id || ''; save(); emit('profile'); return ok(true); },
@@ -471,37 +518,83 @@
     },
 
     /* Communities ---------------------------------------------------------- */
-    communities: function () {
+    /* A community can belong to an institution, and to one of its departments. Anyone can read a public one. A
+       private one can be seen to exist by anyone, with what it is for and who started it, but only its members and
+       whoever started it read its channels and see who belongs to it. People ask to join it, and whoever started it
+       lets them in. On the hosted site the database keeps to the same rules (supabase/schema.sql). */
+    communities: function (opts) {
+      opts = opts || {};
       var m = me();
-      var out = Object.keys(db.communities).map(function (k) {
-        var c = db.communities[k], v = clone(c);
-        v.memberCount = db.memberships.filter(function (x) { return x[0] === c.id; }).length;
-        v.joined = !!m && has(db.memberships, c.id, m.id);
-        var chans = c.channels.map(function (ch) { return ch.id; });
+      var out = Object.keys(db.communities).map(function (k) { return db.communities[k]; }).filter(function (c) {
+        return !opts.institutionId || c.institution_id === opts.institutionId;
+      }).map(function (c) {
+        var v = commView(c, m), chans = v.channels.map(function (ch) { return ch.id; });
         var last = db.cmessages.filter(function (x) { return chans.indexOf(x.channel_id) !== -1; }).sort(byNewest)[0];
         v.lastAt = last ? last.created_at : '';
         return v;
       });
-      out.sort(function (a, b) { return b.memberCount - a.memberCount || a.name.localeCompare(b.name); });
+      out.sort(function (a, b) { return (b.memberCount || 0) - (a.memberCount || 0) || a.name.localeCompare(b.name); });
       return ok(out);
     },
     community: function (id) {
       var c = db.communities[id]; if (!c) return ok(null);
-      var m = me(), v = clone(c);
-      v.members = db.memberships.filter(function (x) { return x[0] === id; }).map(function (x) { return lite(db.profiles[x[1]]); });
-      v.memberCount = v.members.length;
-      v.joined = !!m && has(db.memberships, id, m.id);
+      var m = me(), v = commView(c, m);
+      v.members = v.sees ? db.memberships.filter(function (x) { return x[0] === id && db.profiles[x[1]]; }).map(function (x) { return lite(db.profiles[x[1]]); }) : [];
+      v.requests = v.mine ? (db.requests || []).filter(function (r) { return r.community_id === id && db.profiles[r.profile_id]; }).sort(function (a, b) { return String(a.created_at).localeCompare(String(b.created_at)); })
+        .map(function (r) { return { profile: lite(db.profiles[r.profile_id]), created_at: r.created_at }; }) : [];
       return ok(v);
+    },
+    /* The departments that already have a community at an institution, so that a new one can use the same name. */
+    departments: function (institutionId) {
+      var out = [];
+      Object.keys(db.communities).forEach(function (k) { var c = db.communities[k]; if (c.institution_id === institutionId && c.department && out.indexOf(c.department) === -1) out.push(c.department); });
+      return ok(out.sort(function (a, b) { return a.localeCompare(b); }));
     },
     createCommunity: function (d) {
       var m = needMe(), name = String(d.name || '').trim();
       if (!name) return Promise.reject(new Error('Give the community a name.'));
+      var at = d.institution_id && db.institutions[d.institution_id] ? d.institution_id : '';
       var id = 'c_' + slug(name) + '_' + Math.random().toString(36).slice(2, 5);
       var cid = id.replace('c_', 'ch_');
       db.communities[id] = { id: id, name: name, theme: d.theme || 'General', description: d.description || '', created_by: m.id,
+        institution_id: at, department: at ? department(at, d.department) : '', private: !!d.private,
         channels: [{ id: cid + '_general', name: 'general', topic: 'Open discussion' }, { id: cid + '_papers', name: 'papers', topic: 'New work worth reading' }] };
       db.memberships.push([id, m.id]);
       save(); return ok(id);
+    },
+    /* Asking to join a private community, and taking the request back. */
+    askToJoin: function (id) {
+      var m = needMe(), c = db.communities[id];
+      if (!c) return Promise.reject(new Error('That community no longer exists.'));
+      if (!c.private || inCommunity(c, m)) return store.joinCommunity(id);
+      db.requests = db.requests || [];
+      if (!asked(id, m.id)) db.requests.push({ community_id: id, profile_id: m.id, created_at: new Date().toISOString() });
+      save(); emit('asks'); return ok(true);
+    },
+    withdrawAsk: function (id) {
+      var m = needMe();
+      db.requests = (db.requests || []).filter(function (r) { return !(r.community_id === id && r.profile_id === m.id); });
+      save(); emit('asks'); return ok(true);
+    },
+    /* Whoever started a private community lets someone in, or declines. The member is added while the request is
+       still there, because the database lets them in only on a request. */
+    answerAsk: function (id, profileId, yes) {
+      var m = needMe(), c = db.communities[id];
+      if (!c || c.created_by !== m.id) return Promise.reject(new Error('Only whoever started the community can answer.'));
+      if (yes && asked(id, profileId) && !has(db.memberships, id, profileId)) db.memberships.push([id, profileId]);
+      db.requests = (db.requests || []).filter(function (r) { return !(r.community_id === id && r.profile_id === profileId); });
+      save(); emit('asks'); return ok(true);
+    },
+    removeMember: function (id, profileId) {
+      var m = needMe(), c = db.communities[id];
+      if (!c || c.created_by !== m.id) return Promise.reject(new Error('Only whoever started the community can remove a member.'));
+      db.memberships = db.memberships.filter(function (x) { return !(x[0] === id && x[1] === profileId); });
+      save(); return ok(true);
+    },
+    /* How many people are waiting to be let into the communities that the signed in member started. */
+    asksCount: function () {
+      var m = me(); if (!m) return ok(0);
+      return ok((db.requests || []).filter(function (r) { var c = db.communities[r.community_id]; return c && c.created_by === m.id && db.profiles[r.profile_id]; }).length);
     },
     addChannel: function (communityId, name, topic) {
       var m = needMe(), c = db.communities[communityId];
@@ -511,16 +604,23 @@
       var ch = { id: communityId.replace('c_', 'ch_') + '_' + name + '_' + Math.random().toString(36).slice(2, 5), name: name, topic: topic || '' };
       c.channels.push(ch); save(); return ok(ch.id);
     },
-    joinCommunity: function (id) { var m = needMe(); if (!has(db.memberships, id, m.id)) db.memberships.push([id, m.id]); save(); return ok(true); },
+    joinCommunity: function (id) {
+      var m = needMe(), c = db.communities[id];
+      if (c && c.private && !inCommunity(c, m)) return Promise.reject(new Error('This community is private. Ask to join, and whoever started it can let you in.'));
+      if (!has(db.memberships, id, m.id)) db.memberships.push([id, m.id]);
+      save(); return ok(true);
+    },
     leaveCommunity: function (id) { var m = needMe(); db.memberships = db.memberships.filter(function (x) { return !(x[0] === id && x[1] === m.id); }); save(); return ok(true); },
     channelMessages: function (channelId) {
-      var m = me();
-      return ok(db.cmessages.filter(function (x) { return x.channel_id === channelId; }).sort(byOldest).map(function (x) {
+      var m = me(), c = communityOfChannel(channelId);
+      if (c && !seesCommunity(c, m)) return ok([]);
+      return ok(db.cmessages.filter(function (x) { return x.channel_id === channelId && db.profiles[x.author_id]; }).sort(byOldest).map(function (x) {
         return { id: x.id, body: x.body, created_at: x.created_at, author: lite(db.profiles[x.author_id]), mine: !!m && x.author_id === m.id };
       }));
     },
     sendChannelMessage: function (channelId, body) {
-      var m = needMe(); body = String(body || '').trim();
+      var m = needMe(), c = communityOfChannel(channelId); body = String(body || '').trim();
+      if (c && !inCommunity(c, m)) return Promise.reject(new Error('Join the community to write in it.'));
       if (!body) return ok(null);
       var msg = { id: CQ.uid('cm'), channel_id: channelId, author_id: m.id, body: body, created_at: new Date().toISOString() };
       db.cmessages.push(msg); save(); emit('channel', channelId);
@@ -939,7 +1039,7 @@
         var theirs = db.pubs.filter(function (x) { return ids.indexOf(x.profile_id) !== -1; });
         return { id: i.id, label: i.name, brand: i.brand || '', brand_fg: i.brand_fg || '', members: ids.length, value: theirs.length, citations: theirs.reduce(function (n, x) { return n + (x.cited_by || 0); }, 0) };
       }).sort(function (a, b) { return b.value - a.value || b.members - a.members || a.label.localeCompare(b.label); });
-      var comms = Object.keys(db.communities).map(function (k) {
+      var comms = Object.keys(db.communities).filter(function (k) { return seesCommunity(db.communities[k], me()); }).map(function (k) {
         var c = db.communities[k], chans = c.channels.map(function (ch) { return ch.id; });
         return { id: c.id, label: c.name, members: db.memberships.filter(function (x) { return x[0] === c.id; }).length, value: db.cmessages.filter(function (x) { return chans.indexOf(x.channel_id) !== -1; }).length };
       }).sort(function (a, b) { return b.value - a.value || b.members - a.members; }).slice(0, 6);

@@ -56,12 +56,15 @@
       rows: function (db) { var out = []; db.posts.forEach(function (p) { (p.likes || []).forEach(function (who) { out.push({ post_id: p.id, profile_id: who }); }); }); return out; },
       build: function (db, rows) { var posts = byId(db.posts); rows.forEach(function (r) { if (posts[r.post_id]) posts[r.post_id].likes.push(r.profile_id); }); } }),
     table('comments', { id: 's', post_id: 's', author_id: 's', body: 's', created_at: 't' }, { parent: ['post_id', 'posts'], rows: function (db) { return db.comments; }, build: function (db, rows) { db.comments = rows; } }),
-    table('communities', { id: 's', name: 's', theme: 's', description: 's', created_by: 'fk' },
+    table('communities', { id: 's', name: 's', theme: 's', description: 's', created_by: 'fk', institution_id: 'fk', department: 's', private: 'b' },
       { rows: function (db) { return vals(db.communities); }, build: function (db, rows) { rows.forEach(function (r) { r.channels = []; }); db.communities = byId(rows); } }),
     table('channels', { id: 's', community_id: 's', name: 's', topic: 's', position: 'n' }, { parent: ['community_id', 'communities'],
       rows: function (db) { var out = []; vals(db.communities).forEach(function (c) { (c.channels || []).forEach(function (ch, i) { out.push({ id: ch.id, community_id: c.id, name: ch.name, topic: ch.topic, position: i }); }); }); return out; },
       build: function (db, rows) { rows.sort(function (a, b) { return a.position - b.position; }).forEach(function (r) { var c = db.communities[r.community_id]; if (c) c.channels.push({ id: r.id, name: r.name, topic: r.topic }); }); } }),
     pairTable('memberships', 'community_id', 'profile_id', 'memberships', ['community_id', 'communities']),
+    /* Requests to join a private community. Only the person asking and whoever started the community can see one. */
+    table('community_requests', { community_id: 's', profile_id: 's', created_at: 't' }, { key: ['community_id', 'profile_id'], mine: true, parent: ['community_id', 'communities'],
+      rows: function (db) { return db.requests || []; }, build: function (db, rows) { db.requests = rows; } }),
     table('channel_messages', { id: 's', channel_id: 's', author_id: 's', body: 's', created_at: 't' }, { parent: ['channel_id', 'channels'], live: true, rows: function (db) { return db.cmessages; }, build: function (db, rows) { db.cmessages = rows; } }),
     table('conversations', { id: 's', a: 's', b: 's' }, { mine: true, live: true, rows: function (db) { return db.conversations; }, build: function (db, rows) { db.conversations = rows; } }),
     table('direct_messages', { id: 's', conversation_id: 's', sender_id: 's', body: 's', created_at: 't', read_at: 't' }, { mine: true, live: true, parent: ['conversation_id', 'conversations'], rows: function (db) { return db.dms; }, build: function (db, rows) { db.dms = rows; } }),
@@ -138,7 +141,7 @@
     return page(0);
   }
   function emptyDb() {
-    return { version: 2, meId: null, profiles: {}, pubs: [], institutions: {}, follows: [], posts: [], comments: [], communities: {}, memberships: [], cmessages: [], conversations: [], dms: [],
+    return { version: 2, meId: null, profiles: {}, pubs: [], institutions: {}, follows: [], posts: [], comments: [], communities: {}, memberships: [], requests: [], cmessages: [], conversations: [], dms: [],
       conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], events: [], nearbyNotify: false, sources: [], preprints: [], news: [] };
   }
   function note(rows) { rows.forEach(function (r) { if (r.created_at && r.created_at > newest) newest = r.created_at; }); }
