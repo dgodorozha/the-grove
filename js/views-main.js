@@ -511,7 +511,7 @@
       var u = CQ.me;
       function item(href, icon, label, line) { return '<li><a class="row" href="' + href + '" style="color:inherit;align-items:center"><span class="av av--s av--5" aria-hidden="true">' + CQ.icon(icon) + '</span><span class="row__body"><span class="row__name">' + label + '</span>' + (line ? '<div class="row__meta">' + line + '</div>' : '') + '</span></a></li>'; }
       return CQ.pageHead('More') + '<ul class="list">' + (u ? item('#/u/' + esc(u.id), 'user', 'Your profile', esc(u.name)) : '') + item('#/institutions', 'inst', 'Institutions') + item('#/institutions/groups', 'lab', 'Groups and Labs') +
-        item('#/opportunities', 'book', 'Opportunities', 'conferences, publications, grants, hackathons and more') + item('#/resources', 'data', 'Resources', 'datasets, benchmarks, corpora and events') + item('#/analytics', 'chart', 'Analytics') + item('#/nearby', 'pin', 'Nearby', 'coming soon') + (u ? item('#/settings', 'set', 'Settings') : '') + '</ul>' +
+        item('#/opportunities', 'book', 'Opportunities', 'conferences, publications, grants, hackathons and more') + item('#/resources', 'data', 'Resources', 'events, datasets, benchmarks and corpora') + item('#/analytics', 'chart', 'Analytics') + item('#/nearby', 'pin', 'Nearby', 'coming soon') + (u ? item('#/settings', 'set', 'Settings') : '') + '</ul>' +
         '<p style="margin-top:22px">' + (u ? '<button class="btn btn--quiet" type="button" data-act="signout">Sign out</button>' : '<button class="btn" type="button" data-act="sign-in">Sign in</button>') + '</p>';
     }
   };

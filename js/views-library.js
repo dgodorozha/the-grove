@@ -353,11 +353,11 @@
   };
 
   /* Resources ---------------------------------------------------------------------------- */
-  /* The sections of the Resources tab: Datasets and Events. Another section (software, teaching materials) is
-     a line here and a view of its own, as in Opportunities. */
+  /* The sections of the Resources tab: Events, which the tab opens on, then Datasets. Another section (software,
+     teaching materials) is a line here and a view of its own, as in Opportunities. */
   var RESOURCES = [
-    { key: 'datasets', label: 'Datasets', href: '#/resources/datasets', line: 'Datasets, benchmarks and corpora shared by people on The Grove' },
-    { key: 'events', label: 'Events', href: '#/resources/events', line: 'Lectures, seminars, talks and courses at universities, laboratories and research centres, soonest first' }
+    { key: 'events', label: 'Events', href: '#/resources/events', line: 'Lectures, seminars, talks and courses at universities, laboratories and research centres, soonest first' },
+    { key: 'datasets', label: 'Datasets', href: '#/resources/datasets', line: 'Datasets, benchmarks and corpora shared by people on The Grove' }
   ];
   function resourcesHead(key, counts, action) {
     var cur = RESOURCES.filter(function (x) { return x.key === key; })[0];
