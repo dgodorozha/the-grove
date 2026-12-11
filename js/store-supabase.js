@@ -41,9 +41,14 @@
       { rows: function (db) { return vals(db.institutions); }, build: function (db, rows) { db.institutions = byId(rows); } }),
     table('profiles', { id: 's', name: 's', title: 's', institution_id: 'fk', fields: 'j', bio: 's', orcid: 's', orcid_verified: 'b', scholar_url: 's', website: 's', openalex_id: 's', metrics: 'j', imported: 'j', cover: 's', sample: 'b', joined: 't' },
       { ro: ['orcid_verified', 'sample'], rows: function (db) { return vals(db.profiles); }, build: function (db, rows) { db.profiles = byId(rows); } }),
-    table('member_settings', { profile_id: 's', nearby_notify: 'b' }, { key: ['profile_id'], mine: true, parent: ['profile_id', 'profiles'],
-      rows: function (db) { return db.meId && db.nearbyNotify ? [{ profile_id: db.meId, nearby_notify: true }] : []; },
-      build: function (db, rows) { db.nearbyNotify = rows.some(function (r) { return r.profile_id === db.meId && r.nearby_notify; }); } }),
+    /* A member's own settings and what they agreed to when they joined. The database writes the times itself. */
+    table('member_settings', { profile_id: 's', nearby_notify: 'b', news_emails: 'b', terms_version: 's', over_16: 'b' }, { key: ['profile_id'], mine: true, parent: ['profile_id', 'profiles'],
+      rows: function (db) { var s = db.meId && db.memberSettings ? db.memberSettings[db.meId] : null; return s ? [{ profile_id: db.meId, nearby_notify: !!s.nearby_notify, news_emails: !!s.news_emails, terms_version: s.terms_version || '', over_16: !!s.over_16 }] : []; },
+      build: function (db, rows) {
+        var r = rows.filter(function (x) { return x.profile_id === db.meId; })[0];
+        db.memberSettings = {};
+        if (r) db.memberSettings[db.meId] = { nearby_notify: !!r.nearby_notify, news_emails: !!r.news_emails, terms_version: r.terms_version || '', over_16: !!r.over_16 };
+      } }),
     pairTable('follows', 'follower_id', 'followed_id', 'follows'),
     table('publications', { id: 's', profile_id: 's', title: 's', authors: 's', venue: 's', year: 'n', cited_by: 'n', doi: 's', url: 's', source: 's', retracted: 'b' },
       { ro: ['retracted'], parent: ['profile_id', 'profiles'], rows: function (db) { return db.pubs; }, build: function (db, rows) { db.pubs = rows; } }),
@@ -142,7 +147,7 @@
   }
   function emptyDb() {
     return { version: 2, meId: null, profiles: {}, pubs: [], institutions: {}, follows: [], posts: [], comments: [], communities: {}, memberships: [], requests: [], cmessages: [], conversations: [], dms: [],
-      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], events: [], nearbyNotify: false, sources: [], preprints: [], news: [] };
+      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], events: [], memberSettings: {}, sources: [], preprints: [], news: [] };
   }
   function note(rows) { rows.forEach(function (r) { if (r.created_at && r.created_at > newest) newest = r.created_at; }); }
   /* Everything: the public tables for anyone, and for a member their own conversations and settings as well. */

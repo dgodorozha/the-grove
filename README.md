@@ -8,6 +8,7 @@ A community for academics, researchers and staff. The site is a set of static fi
 ## What is in it
 
 - Front page, with every tab open to visitors. Nothing needs an account to be read; signing in with ORCID or email is asked for only when someone posts, follows, messages, joins or adds something
+- Joining ends with three boxes: news by email (left unticked, and up to the member), the terms of service and being 16 or over (both needed for a profile). The terms are at `#/terms`, with The Grove's address for questions and requests, and news by email can be started or stopped in Settings
 - Profile set up, with publications imported by ORCID iD or name (through OpenAlex) or from a Google Scholar export file
 - Feed with posts, likes and comments, and news: headlines from the newsrooms of universities and research councils and articles by academics from The Conversation, each leading to the article on its publisher's site. Everyone shows a card of a few headlines for each day, below that day's posts, My institution shows a member's own university's, and News lists every headline
 - People search, profiles and following

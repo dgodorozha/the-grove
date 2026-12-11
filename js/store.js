@@ -35,6 +35,10 @@
     if (!d.datasets) { d.datasets = fresh.datasets.filter(function (x) { return d.profiles[x.owner_id]; }); d.datasetUsers = fresh.datasetUsers.filter(function (x) { return d.profiles[x[1]]; }); }
     if (!d.opps) { d.opps = fresh.opps.filter(function (x) { return x.owner_id && d.profiles[x.owner_id]; }); d.oppUsers = fresh.oppUsers.filter(function (x) { return d.profiles[x[1]]; }); }
     if (!d.events) d.events = fresh.events.filter(function (x) { return d.profiles[x.owner_id]; });
+    /* A member's own settings, which now also hold what they agreed to when they joined (11 December 2026). */
+    /* Each member's own, so that in the preview two people on one browser do not share them. */
+    if (!d.memberSettings) { d.memberSettings = {}; if (d.nearbyNotify && d.meId) d.memberSettings[d.meId] = settingsOf({ nearby_notify: true }); }
+    delete d.nearbyNotify; delete d.settings;
     /* Communities of an institution or a department, and requests to join a private one (11 December 2026). */
     if (!d.requests) {
       d.requests = fresh.requests.filter(function (r) { return d.profiles[r.profile_id]; });
@@ -173,6 +177,15 @@
   function byNewest(a, b) { return a.created_at < b.created_at ? 1 : -1; }
   function byOldest(a, b) { return a.created_at > b.created_at ? 1 : -1; }
   function slug(s) { return norm(s).replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'x'; }
+  /* The signed in member's own settings, and changing them. */
+  function mine() { return db.meId && db.memberSettings ? db.memberSettings[db.meId] || null : null; }
+  function setMine(change) { db.memberSettings = db.memberSettings || {}; db.memberSettings[db.meId] = settingsOf(mine(), change); }
+  /* A member's own settings, with everything given a value. */
+  function settingsOf() {
+    var s = { nearby_notify: false, news_emails: false, terms_version: '', over_16: false };
+    Array.prototype.forEach.call(arguments, function (o) { Object.keys(o || {}).forEach(function (k) { if (k in s) s[k] = o[k]; }); });
+    return s;
+  }
   /* Communities: who belongs, who can read, and who has asked to join. */
   function inCommunity(c, m) { return !!m && (c.created_by === m.id || has(db.memberships, c.id, m.id)); }
   function seesCommunity(c, m) { return !c.private || inCommunity(c, m); }
@@ -268,6 +281,10 @@
     createAccount: function (d) {
       if (backend && !backend.signedIn()) return Promise.reject(new Error('Sign in first.'));
       if (backend && me()) return ok(full(me()));
+      /* Joining asks three things: news by email, which is up to the member, and the terms and being 16 or over,
+         without which there is no profile. */
+      if (!d.terms_version) return Promise.reject(new Error('Agree to the terms of service to create your profile.'));
+      if (!d.over_16) return Promise.reject(new Error('You need to be 16 or over to join The Grove.'));
       var id = CQ.uid('p');
       var institution_id = d.institution ? store._ensureInstitution(d.institution) : '';
       db.profiles[id] = { id: id, name: d.name, title: d.title || '', institution_id: institution_id, fields: d.fields || [], bio: d.bio || '', orcid: d.orcid || '',
@@ -275,6 +292,8 @@
         metrics: d.metrics || { works: 0, citations: 0, h: 0 }, sample: false, joined: new Date().toISOString(), imported: d.imported || null };
       if (backend) db.profiles[id].orcid_verified = vouched(db.profiles[id].orcid);
       db.meId = id;
+      db.memberSettings = db.memberSettings || {};
+      db.memberSettings[id] = settingsOf({ news_emails: !!d.news_emails, terms_version: String(d.terms_version), over_16: true });
       save(); emit('auth');
       return ok(full(db.profiles[id]));
     },
@@ -1066,9 +1085,15 @@
         };
       });
     },
+    /* A member's own settings: whether to hear when Nearby is ready, and whether to have news by email. */
+    newsEmails: function (value) {
+      if (value !== undefined) { needMe(); setMine({ news_emails: !!value }); save(); }
+      return ok(!!(mine() && mine().news_emails));
+    },
+    agreed: function () { var s = mine() || {}; return ok({ terms_version: s.terms_version || '', over_16: !!s.over_16 }); },
     nearbyNotify: function (value) {
-      if (value !== undefined) { db.nearbyNotify = !!value; save(); }
-      return ok(!!db.nearbyNotify);
+      if (value !== undefined) { needMe(); setMine({ nearby_notify: !!value }); save(); }
+      return ok(!!(mine() && mine().nearby_notify));
     }
   };
 

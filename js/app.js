@@ -26,9 +26,10 @@
     [/^nearby$/, 'nearby', []],
     [/^search\/(.+)$/, 'search', ['q']],
     [/^settings$/, 'settings', []],
+    [/^terms$/, 'terms', []],
     [/^more$/, 'more', []]
   ];
-  var TITLES = { feed: 'Feed', people: 'People', profile: 'Profile', institutions: 'Institutions', institution: 'Institution', lab: 'Groups and Labs', analytics: 'Analytics', communities: 'Communities', communitiesAll: 'Communities', publications: 'Opportunities', conferences: 'Opportunities', opportunities: 'Opportunities', resources: 'Resources', events: 'Resources', messages: 'Messages', nearby: 'Nearby', search: 'Search', settings: 'Settings', more: 'More', join: 'Set up your profile' };
+  var TITLES = { feed: 'Feed', people: 'People', profile: 'Profile', institutions: 'Institutions', institution: 'Institution', lab: 'Groups and Labs', analytics: 'Analytics', communities: 'Communities', communitiesAll: 'Communities', publications: 'Opportunities', conferences: 'Opportunities', opportunities: 'Opportunities', resources: 'Resources', events: 'Resources', messages: 'Messages', nearby: 'Nearby', search: 'Search', settings: 'Settings', more: 'More', join: 'Set up your profile', terms: 'Terms of service' };
 
   /* Addresses that have moved. The old address still leads to the page, and the address bar then shows the new one. */
   var MOVED = [[/^data(\/used)?$/, function (m) { return 'resources/datasets' + (m[1] || ''); }]];

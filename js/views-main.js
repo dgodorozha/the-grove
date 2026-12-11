@@ -142,7 +142,7 @@
     return '<details class="sources"><summary>Where the news comes from</summary><ul>' + sources.map(function (s) {
       return '<li><a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.name) + '</a><span>' + esc(s.credit) + '</span></li>';
     }).join('') + '</ul><p>The Grove reads these feeds twice a day. It shows the headline, the day and a link to the article on its publisher’s site, a summary only where the publisher’s licence allows one, and never an image or the text of an article. ' +
-      'A publisher that would rather not be listed can say so in an <a href="https://github.com/dgodorozha/the-grove/issues" target="_blank" rel="noopener">issue on The Grove’s repository</a>, and its feed will be switched off.</p></details>';
+      'A publisher that would rather not be listed can say so by writing to <a href="mailto:' + CQ.CONTACT + '">' + CQ.CONTACT + '</a> or in an <a href="https://github.com/dgodorozha/the-grove/issues" target="_blank" rel="noopener">issue on The Grove’s repository</a>, and its feed will be switched off.</p></details>';
   }
   CQ.views.feed = {
     nav: 'feed',
@@ -468,17 +468,27 @@
     account: true,
     render: function () {
       var u = CQ.me;
-      return CQ.pageHead('Settings') + '<div style="max-width:760px">' +
+      return Promise.all([CQ.store.newsEmails(), CQ.store.agreed()]).then(function (r) { return CQ.pageHead('Settings') + '<div style="max-width:760px">' +
         '<h2 class="sect" style="margin-bottom:18px">Your profile</h2>' + CQ.detailsFormHTML(u, 'settings-profile', 'Save changes') +
         '<h2 class="sect">Publications</h2><p class="muted" style="margin-bottom:14px">' + CQ.plural(u.pubCount, 'publication is', 'publications are') + ' on your profile.</p>' +
         '<div class="formactions" style="margin-top:0"><button class="btn btn--line" type="button" data-act="import-lookup">Import from ORCID or by name</button><button class="btn btn--line" type="button" data-act="import-scholar">Import a Google Scholar export</button></div>' +
+        /* News by email is asked for, never assumed, and can be stopped here at any time. */
+        '<h2 class="sect">Emails from The Grove</h2><p class="muted" style="margin-bottom:14px">Emails about your account, such as sign in codes and changes to the terms, are always sent. News is sent only if you ask for it.</p>' +
+        '<label class="agree__row"><input type="checkbox" data-change="news-emails"' + (r[0] ? ' checked' : '') + '><span>Send me emails from The Grove about new features, events and news.</span></label>' +
+        '<p class="faint" style="margin-top:12px">' + (r[1].terms_version ? 'You agreed to the <a class="inlink" href="#/terms">terms of service</a> when you joined.' : 'The <a class="inlink" href="#/terms">terms of service</a> say how The Grove is to be used.') + '</p>' +
         (CQ.store.mode === 'local' ?
           '<h2 class="sect">Your data</h2><p class="muted" style="margin-bottom:14px">For now, everything you add is kept in this browser. Starting again removes your account and anything you posted, and restores the sample profiles.</p>' +
           '<div class="formactions" style="margin-top:0"><button class="btn btn--quiet" type="button" data-act="start-again">Start again</button><button class="btn btn--quiet" type="button" data-act="signout">Sign out</button></div>' :
           '<h2 class="sect">Your account</h2><p class="muted" style="margin-bottom:14px">' + (u.email ? 'You sign in as ' + esc(u.email) + '. Your address is never shown to other members. ' : u.orcid_verified ? 'You sign in through orcid.org. ' : '') +
             'Your profile, your publications and what you post can be read by anyone. Messages can be read only by you and the person you are writing to. Removing your account removes all of it, and cannot be undone.</p>' +
           '<div class="formactions" style="margin-top:0"><button class="btn btn--quiet" type="button" data-act="signout">Sign out</button><button class="btn btn--quiet" type="button" data-act="account-delete">Remove my account</button></div>') + '</div>';
+      });
     }
+  };
+  CQ.changes['news-emails'] = function (el) {
+    var on = el.checked;
+    CQ.store.newsEmails(on).then(function () { CQ.toast(on ? 'You will receive news by email' : 'You will no longer receive news by email'); })
+      .catch(function (e) { el.checked = !on; CQ.toast(e.message); });
   };
   CQ.forms['settings-profile'] = function (form) {
     var d = CQ.readDetailsForm(form);

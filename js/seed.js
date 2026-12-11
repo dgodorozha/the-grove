@@ -616,7 +616,7 @@
     return {
       version: 2, meId: null, profiles: profiles, pubs: pubs, institutions: institutions, follows: follows, posts: posts, comments: comments,
       communities: communities, memberships: memberships, requests: requests, cmessages: cm, conversations: conversations, dms: dms, conferences: conferences, attending: [],
-      labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, events: events, nearbyNotify: false,
+      labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, events: events, memberSettings: {},
       sources: sources, preprints: preprints, news: news, lookups: lookups
     };
   };

@@ -41,7 +41,7 @@
               '<div><h3>Find your institution</h3><p>ETH Zurich, Oxford, Cambridge, Imperial, LSE, UCL, Queen Mary and King\u2019s have pages in their own colours, listing their people, posts and publications. Research groups and labs have pages of their own, and any other university, group or lab can be added.</p></div>' +
             '</div></div></section>' +
           inside +
-          '<footer class="foot"><span>The Grove</span><span>Profile lookups use OpenAlex. Institution lookups use the Research Organization Registry.</span></footer>' +
+          '<footer class="foot"><span>The Grove</span><span>Profile lookups use OpenAlex. Institution lookups use the Research Organization Registry. <a href="#/terms">Terms of service</a></span></footer>' +
         '</div>';
       });
     },
@@ -136,7 +136,16 @@
   function leaveHTML() {
     return CQ.store.mode === 'supabase' ? '<p class="faint" style="margin-top:22px">Signed in as ' + esc(J.email || (J.orcid ? 'ORCID ' + J.orcid : 'a new member')) + '. <button class="linkbtn" type="button" data-act="join-leave">Sign out</button></p>' : '';
   }
-  CQ.detailsFormHTML = function (d, formName, submitLabel) {
+  /* The three questions at the end of joining, in this order: news by email, which is left unticked and is up to the
+     member; the terms of service; and being 16 or over. The last two are needed for a profile. */
+  function agreeHTML() {
+    return '<fieldset class="agree"><legend class="sr">Before your profile is made</legend>' +
+      '<label class="agree__row"><input type="checkbox" name="news_emails"><span>I agree to receive emails from The Grove about new features, events and news. I can stop them at any time in Settings.</span></label>' +
+      '<label class="agree__row"><input type="checkbox" name="terms"><span>I agree to the <a href="#/terms" target="_blank" rel="noopener">terms of service</a>.</span></label>' +
+      '<label class="agree__row"><input type="checkbox" name="over_16"><span>I am 16 or over.</span></label>' +
+      '<p class="note note--warn" role="alert" data-agree-error hidden></p></fieldset>';
+  }
+  CQ.detailsFormHTML = function (d, formName, submitLabel, extra) {
     var instName = d.institution ? d.institution.name : '';
     return '<form data-form="' + formName + '" novalidate>' +
       '<div class="formrow"><label class="field"><span>Name</span><input class="input" name="name" value="' + esc(d.name || '') + '" required></label>' +
@@ -147,7 +156,7 @@
       '<div class="formrow"><label class="field"><span>ORCID iD</span><input class="input" name="orcid" value="' + esc(d.orcid || '') + '" placeholder="0000-0000-0000-0000"></label>' +
       '<label class="field"><span>Google Scholar profile</span><input class="input" name="scholar_url" value="' + esc(d.scholar_url || '') + '" placeholder="https://scholar.google.com/citations?user="></label></div>' +
       '<label class="field"><span>Website</span><input class="input" name="website" value="' + esc(d.website || '') + '" placeholder="https://"></label>' +
-      '<div class="formactions"><button class="btn" type="submit">' + submitLabel + '</button></div></form>';
+      (extra || '') + '<div class="formactions"><button class="btn" type="submit">' + submitLabel + '</button></div></form>';
   };
   CQ.readDetailsForm = function (form) {
     var f = form.elements, instEl = f.institution, picked = null;
@@ -170,7 +179,7 @@
       fields: a ? a.topics : [], institution: a && a.institution ? { name: a.institution.name, ror: a.institution.ror } : null
     };
     var found = J.pubs.length ? CQ.plural(J.pubs.length, 'publication', 'publications') + ' will be added to your profile.' : 'No publications yet. You can import them later from Settings.';
-    return '<h2>Check your details</h2><p class="note">' + found + '</p>' + errorHTML() + CQ.detailsFormHTML(d, 'join-details', 'Create my profile') +
+    return '<h2>Check your details</h2><p class="note">' + found + '</p>' + errorHTML() + CQ.detailsFormHTML(d, 'join-details', 'Create my profile', agreeHTML()) +
       '<p style="margin-top:14px"><button class="linkbtn" type="button" data-act="join-back">Back to importing</button></p>' + leaveHTML();
   }
 
@@ -293,8 +302,13 @@
   };
 
   CQ.forms['join-details'] = function (form) {
-    var d = CQ.readDetailsForm(form);
+    var d = CQ.readDetailsForm(form), f = form.elements, said = form.querySelector('[data-agree-error]');
     if (!d.name) { J.error = 'Enter your name.'; return redraw('input[name=name]'); }
+    /* Said beside the boxes, so that nothing else typed on the page is lost. */
+    var missing = !f.terms.checked ? [f.terms, 'Agree to the terms of service to create your profile.'] : !f.over_16.checked ? [f.over_16, 'You need to be 16 or over to join The Grove.'] : null;
+    if (missing) { said.textContent = missing[1]; said.hidden = false; missing[0].focus(); return; }
+    said.hidden = true;
+    d.news_emails = f.news_emails.checked; d.terms_version = CQ.TERMS_VERSION; d.over_16 = true;
     var a = J.picked;
     d.email = J.email;
     d.openalex_id = a ? a.openalex_id : '';
@@ -385,4 +399,46 @@
     if (e.target.closest && e.target.closest('.suggest')) return;
     Array.prototype.forEach.call(document.querySelectorAll('.suggest__list'), function (b) { b.hidden = true; });
   });
+
+  /* The terms of service ------------------------------------------------------------- */
+  /* A member agrees to the version named here when they join, and the database keeps which version and when
+     (member_settings in supabase/schema.sql). When the terms change, the version and the date change with them. */
+  CQ.TERMS_VERSION = '2026-12-11';
+  /* The Grove's own address, for questions, complaints and requests about members' information. */
+  CQ.CONTACT = 'thegrovesocialnetwork@gmail.com';
+  CQ.views.terms = {
+    render: function () {
+      var mail = '<a class="inlink" href="mailto:' + CQ.CONTACT + '">' + CQ.CONTACT + '</a>';
+      function part(h, body) { return '<h2>' + h + '</h2>' + body; }
+      function p(t) { return '<p>' + t + '</p>'; }
+      function ul(items) { return '<ul>' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'; }
+      return CQ.pageHead('Terms of service', 'Last changed on 11 December 2026') + '<div class="terms">' +
+        p('The Grove is a community for academics, researchers and staff. These terms apply to everyone who has an account on it, and by creating a profile you agree to them. If you do not agree, do not create one. Most of The Grove can be read without an account, and the terms about how to use the site apply to visitors as well.') +
+        part('Who can join', ul([
+          'You must be 16 or over.',
+          'Give your real name, and keep your position and institution accurate. A profile is for one person, and nobody may have more than one.',
+          'You are responsible for what is done with your account. Keep access to the email address that you sign in with to yourself.'])) +
+        part('What you post', ul([
+          'What you post remains yours. By posting it, you allow The Grove to show it on the site for as long as it stays there: to everyone, unless it is in a private community or a message.',
+          'Post only what you have the right to share. Do not post anyone else’s unpublished work, personal information or confidential material without their agreement.',
+          'You can remove your posts and most of what you have added at any time. Removing your account in Settings removes your profile and everything you have posted, including your messages.'])) +
+        part('How to behave', ul([
+          'Do not harass, threaten or impersonate anyone.',
+          'Do not post anything unlawful, defamatory or discriminatory, or anything that infringes someone else’s rights.',
+          'Do not send advertising or other messages that nobody asked for, and do not collect other members’ details to contact them outside The Grove without their agreement.',
+          'Do not try to read what you have not been let into, such as a private community or someone else’s messages, or to interfere with how the site works.',
+          'What is said in a private community or in a message stays there. Do not pass it on without the agreement of the people who wrote it.'])) +
+        part('What The Grove lists', p('Conferences, funding calls, events, news and the other entries that The Grove lists itself are taken from public sources and checked where that is possible. They can still be out of date or wrong, so check the details with the organiser before you rely on them. Links lead to other sites, for which The Grove is not responsible.')) +
+        part('Emails from The Grove', p('The Grove sends you emails about your account, such as sign in codes and changes to these terms. It sends you news, such as new features and events, only if you have agreed to receive it, and you can stop it at any time in Settings.')) +
+        part('Your information', p('Your email address is used to sign you in and to write to you as described above, and it is never shown to other members. Your profile, your publications and your posts can be read by anyone. A private community can be read only by its members, and a message only by the two people in it. The Grove’s database, with the photos that members add, is kept by Supabase in London. Looking up your publications goes to OpenAlex, and signing in with ORCID goes through orcid.org. Removing your account removes your information from the site.') +
+          p('You can ask for a copy of the information that The Grove holds about you, or for it to be corrected or removed, by writing to ' + mail + '. If you are unhappy with how your information is handled, you can also complain to the Information Commissioner’s Office.')) +
+        part('If these terms are broken', p('The Grove may remove anything that breaks these terms, and may suspend or close an account that breaks them seriously or repeatedly.')) +
+        part('The service', p('The Grove is free, and is provided as it is. It tries to stay available and accurate, but it cannot promise that it will always be available or free of mistakes, and any part of it may change or stop.')) +
+        part('Liability', p('Nothing in these terms limits any liability that the law does not allow to be limited. Otherwise, The Grove is not liable for any loss that comes from using the site, or from relying on what it lists or on what members post.')) +
+        part('Changes to these terms', p('These terms may change. When a change matters, members are told by email or on the site before it takes effect, and the date at the top of this page changes.')) +
+        part('Law', p('These terms are governed by the law of England and Wales, and disputes go to the courts of England and Wales. If you live in Scotland or Northern Ireland, you may also bring proceedings in your own courts.')) +
+        part('Contact', p('Questions about these terms, complaints and requests about your information go to ' + mail + '.')) +
+        '</div>';
+    }
+  };
 })();

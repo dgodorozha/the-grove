@@ -54,10 +54,26 @@ do $$ begin
   end if;
 end $$;
 
+-- A member's own settings, which only they can read, and what they agreed to when they joined: news by email (asked
+-- for, never assumed), the terms of service (the version, which is the day it was written) and being 16 or over.
+-- The times are written by the database itself (private.consent_stamp), so a member cannot change them.
 create table if not exists public.member_settings (
-  profile_id    text primary key references public.profiles (id) on delete cascade,
-  nearby_notify boolean not null default false
+  profile_id     text primary key references public.profiles (id) on delete cascade,
+  nearby_notify  boolean not null default false,
+  news_emails    boolean not null default false,
+  news_emails_at timestamptz,
+  terms_version  text not null default '' check (char_length(terms_version) <= 20),
+  terms_at       timestamptz,
+  over_16        boolean not null default false,
+  over_16_at     timestamptz
 );
+-- Added on 11 December 2026, for a database made before then.
+alter table public.member_settings add column if not exists news_emails boolean not null default false;
+alter table public.member_settings add column if not exists news_emails_at timestamptz;
+alter table public.member_settings add column if not exists terms_version text not null default '' check (char_length(terms_version) <= 20);
+alter table public.member_settings add column if not exists terms_at timestamptz;
+alter table public.member_settings add column if not exists over_16 boolean not null default false;
+alter table public.member_settings add column if not exists over_16_at timestamptz;
 
 create table if not exists public.follows (
   follower_id text not null references public.profiles (id) on delete cascade,
@@ -401,6 +417,25 @@ begin
   return new;
 end $$;
 
+-- When a member agrees to something, or changes their mind about news by email, the time is the database's own.
+-- Saying that one is 16 or over cannot be taken back. The SQL editor is left alone.
+create or replace function private.consent_stamp() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if auth.uid() is null then return new; end if;
+  if tg_op = 'INSERT' then
+    new.news_emails_at := case when new.news_emails then now() end;
+    new.terms_at := case when new.terms_version <> '' then now() end;
+    new.over_16_at := case when new.over_16 then now() end;
+    return new;
+  end if;
+  new.news_emails_at := case when new.news_emails is distinct from old.news_emails then now() else old.news_emails_at end;
+  new.terms_at := case when new.terms_version is distinct from old.terms_version then (case when new.terms_version <> '' then now() end) else old.terms_at end;
+  if old.over_16 then new.over_16 := true; new.over_16_at := old.over_16_at;
+  else new.over_16_at := case when new.over_16 then now() end; end if;
+  return new;
+end $$;
+
 -- A member removes their own account. Their profile and everything attached to it go with it. This is the one
 -- helper the site calls directly, so it is the one that stays where the API can reach it. It acts only on the
 -- account of whoever calls it.
@@ -419,6 +454,8 @@ do $$ declare t text; begin
 end $$;
 drop trigger if exists check_orcid on public.profiles;
 create trigger check_orcid before insert or update on public.profiles for each row execute function private.check_orcid();
+drop trigger if exists consent_stamp on public.member_settings;
+create trigger consent_stamp before insert or update on public.member_settings for each row execute function private.consent_stamp();
 
 -- 3. Who may do what ------------------------------------------------------------------------------------------
 
@@ -492,7 +529,7 @@ grant delete on table public.profiles to authenticated;
 grant insert on table public.direct_messages to authenticated;
 grant update (read_at) on table public.direct_messages to authenticated;
 
-revoke all on function private.me(), private.in_conversation(text), private.in_community(text), private.channel_community(text), private.stamp(), private.check_orcid() from public;
+revoke all on function private.me(), private.in_conversation(text), private.in_community(text), private.channel_community(text), private.stamp(), private.check_orcid(), private.consent_stamp() from public;
 grant execute on function private.me(), private.in_conversation(text), private.in_community(text), private.channel_community(text) to authenticated;
 revoke all on function public.delete_account() from public, anon;
 grant execute on function public.delete_account() to authenticated;
