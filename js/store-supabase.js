@@ -52,6 +52,9 @@
     pairTable('follows', 'follower_id', 'followed_id', 'follows'),
     table('publications', { id: 's', profile_id: 's', title: 's', authors: 's', venue: 's', year: 'n', cited_by: 'n', doi: 's', url: 's', source: 's', retracted: 'b' },
       { ro: ['retracted'], parent: ['profile_id', 'profiles'], rows: function (db) { return db.pubs; }, build: function (db, rows) { db.pubs = rows; } }),
+    /* A member's work experience. start and end are the first day of a month; a role with no end is one held now. */
+    table('experience', { id: 's', profile_id: 's', role: 's', organisation: 's', institution_id: 'fk', place: 's', start: 'd', end: 'd', about: 's', created_at: 't' },
+      { parent: ['profile_id', 'profiles'], rows: function (db) { return db.experience || []; }, build: function (db, rows) { db.experience = rows; } }),
     table('labs', { id: 's', kind: 's', name: 's', institution_id: 'fk', brand: 's', brand_fg: 's', focus: 's', about: 's', website: 's', lead_id: 'fk', sample: 'b', added_by: 'fk', created_at: 't' },
       { ro: ['sample'], rows: function (db) { return vals(db.labs); }, build: function (db, rows) { db.labs = byId(rows); } }),
     pairTable('lab_members', 'lab_id', 'profile_id', 'labMembers', ['lab_id', 'labs']),
@@ -146,7 +149,7 @@
     return page(0);
   }
   function emptyDb() {
-    return { version: 2, meId: null, profiles: {}, pubs: [], institutions: {}, follows: [], posts: [], comments: [], communities: {}, memberships: [], requests: [], cmessages: [], conversations: [], dms: [],
+    return { version: 2, meId: null, profiles: {}, pubs: [], experience: [], institutions: {}, follows: [], posts: [], comments: [], communities: {}, memberships: [], requests: [], cmessages: [], conversations: [], dms: [],
       conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], events: [], memberSettings: {}, sources: [], preprints: [], news: [] };
   }
   function note(rows) { rows.forEach(function (r) { if (r.created_at && r.created_at > newest) newest = r.created_at; }); }

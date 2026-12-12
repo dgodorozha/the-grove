@@ -409,6 +409,22 @@ a.row__inst:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pub b a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pub .authors { color: var(--grey); font-size: var(--t-3); }
 .pub .where { font-size: var(--t-2); color: var(--grey-2); }
+/* Work experience on a profile, and the month and year pickers in its form */
+.job { padding: 18px 0; border-bottom: 1px solid var(--line); }
+.job:first-child { padding-top: 0; }
+.job__head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 18px; }
+.job h2 { font-size: var(--t-4); font-weight: 700; line-height: 1.35; }
+.job__tools { display: flex; gap: 16px; font-size: var(--t-2); }
+.job__org { margin-top: 2px; font-size: var(--t-3); }
+.job__org a { color: var(--green); }
+.job__org a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.job__org span { color: var(--grey); }
+.job__when { margin-top: 2px; font-size: var(--t-2); color: var(--grey-2); }
+.job__about { margin-top: 10px; font-size: var(--t-3); max-width: 68ch; }
+.monthpick { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
+.monthpick legend { display: block; padding: 0; margin-bottom: 7px; font-weight: 500; font-size: var(--t-2); }
+.monthpick__row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; max-width: 380px; }
+.monthpick .agree__row { padding: 0 0 10px; }
 .about dt { font-weight: 500; font-size: var(--t-2); margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); max-width: 68ch; }
 .about dt:first-child { margin-top: 0; }
 .about dd { color: var(--grey); max-width: 68ch; margin-top: 4px; }

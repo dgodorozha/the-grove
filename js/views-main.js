@@ -237,13 +237,94 @@
       (mine ? ' <button class="linkbtn" type="button" data-act="pub-remove" data-id="' + esc(x.id) + '" style="font-size:var(--t-2);margin-left:8px">Remove</button>' : '') + '</div></li>';
   }
   var SOURCE = { openalex: 'your public record', scholar: 'Google Scholar' };
+
+  /* Work experience: the roles a member has held, before their publications. Each shows when it began and ended and
+     how long it lasted, counting the first and the last month, as a CV does. */
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function monthYear(d) { var x = /^(\d{4})-(\d{2})/.exec(d || ''); return x ? MONTHS[Number(x[2]) - 1] + ' ' + x[1] : ''; }
+  function tenure(x) {
+    var a = /^(\d{4})-(\d{2})/.exec(x.start || ''), b = /^(\d{4})-(\d{2})/.exec(x.end || ''), now = new Date();
+    if (!a) return '';
+    var months = ((b ? Number(b[1]) : now.getFullYear()) - Number(a[1])) * 12 + ((b ? Number(b[2]) : now.getMonth() + 1) - Number(a[2])) + 1;
+    if (months < 1) return '';
+    var y = Math.floor(months / 12), m = months % 12;
+    return [y ? CQ.plural(y, 'year', 'years') : '', m ? CQ.plural(m, 'month', 'months') : ''].filter(Boolean).join(' ');
+  }
+  function jobHTML(x, mine) {
+    var org = x.institution ? '<a href="#/i/' + esc(x.institution.id) + '">' + esc(x.organisation) + '</a>' : esc(x.organisation), len = tenure(x);
+    return '<li class="job"><div class="job__head"><h2>' + esc(x.role) + '</h2>' +
+      (mine ? '<span class="job__tools"><button class="linkbtn" type="button" data-act="exp-edit" data-id="' + esc(x.id) + '">Change</button>' +
+        '<button class="linkbtn" type="button" data-act="exp-remove" data-id="' + esc(x.id) + '">Remove</button></span>' : '') + '</div>' +
+      '<p class="job__org">' + org + (x.place ? '<span>, ' + esc(x.place) + '</span>' : '') + '</p>' +
+      '<p class="job__when">' + monthYear(x.start) + ' - ' + (x.end ? monthYear(x.end) : 'present') + (len ? ' (' + len + ')' : '') + '</p>' +
+      (x.about ? '<div class="job__about">' + CQ.rich(x.about) + '</div>' : '') + '</li>';
+  }
+  function experienceHTML(u, list) {
+    if (!list.length) return '<div style="max-width:760px"><div class="empty"><b>' + (u.isMe ? 'Add your work experience' : 'No experience listed') + '</b><p>' +
+      (u.isMe ? 'The roles you have held, with the most recent first. They show here, before your publications.' : esc(u.name) + ' has not added any yet.') + '</p>' +
+      (u.isMe ? '<button class="btn" type="button" data-act="exp-add" style="margin-top:16px">Add experience</button>' : '') + '</div></div>';
+    return '<div style="max-width:760px">' + (u.isMe ? '<div class="formactions" style="margin:0 0 22px"><button class="btn btn--small" type="button" data-act="exp-add">Add experience</button></div>' : '') +
+      '<ul class="jobs">' + list.map(function (x) { return jobHTML(x, u.isMe); }).join('') + '</ul></div>';
+  }
+  /* The form for a role: a month and a year for each end, so that it works the same in every browser. */
+  function monthOptions(sel) {
+    return '<option value="">Month</option>' + MONTHS.map(function (name, i) { var v = (i < 9 ? '0' : '') + (i + 1); return '<option value="' + v + '"' + (v === sel ? ' selected' : '') + '>' + name + '</option>'; }).join('');
+  }
+  function yearOptions(sel, top) {
+    var out = '<option value="">Year</option>';
+    for (var y = top; y >= 1940; y--) out += '<option value="' + y + '"' + (String(y) === sel ? ' selected' : '') + '>' + y + '</option>';
+    return out;
+  }
+  function experienceForm(x) {
+    x = x || {};
+    var s = /^(\d{4})-(\d{2})/.exec(x.start || '') || [], e = /^(\d{4})-(\d{2})/.exec(x.end || '') || [], year = new Date().getFullYear(), now = !!x.id && !x.end;
+    return CQ.store.institutions({}).then(function (insts) {
+      CQ.modal(x.id ? 'Change this role' : 'Add experience',
+        '<form data-form="exp-save" novalidate' + (x.id ? ' data-id="' + esc(x.id) + '"' : '') + '>' +
+        '<label class="field"><span>Role</span><input class="input" name="role" maxlength="160" required autocomplete="organization-title" placeholder="Research Fellow in Statistics" value="' + esc(x.role || '') + '"></label>' +
+        '<div class="formrow"><label class="field"><span>Organisation</span><input class="input" name="organisation" maxlength="200" required autocomplete="organization" list="exp-orgs" value="' + esc(x.organisation || '') + '"></label>' +
+        '<label class="field"><span>Place (optional)</span><input class="input" name="place" maxlength="120" placeholder="London, United Kingdom" value="' + esc(x.place || '') + '"></label></div>' +
+        '<fieldset class="monthpick"><legend>From</legend><div class="monthpick__row"><select class="select" name="startMonth" aria-label="Month the role began">' + monthOptions(s[2]) + '</select>' +
+        '<select class="select" name="startYear" aria-label="Year the role began">' + yearOptions(s[1], year + 1) + '</select></div></fieldset>' +
+        '<fieldset class="monthpick"><legend>To</legend><label class="agree__row"><input type="checkbox" name="current" data-change="exp-current"' + (now ? ' checked' : '') + '><span>I hold this role now</span></label>' +
+        '<div class="monthpick__row" data-end' + (now ? ' hidden' : '') + '><select class="select" name="endMonth" aria-label="Month the role ended">' + monthOptions(e[2]) + '</select>' +
+        '<select class="select" name="endYear" aria-label="Year the role ended">' + yearOptions(e[1], year + 6) + '</select></div></fieldset>' +
+        '<label class="field"><span>What the role involved (optional)</span><textarea class="textarea" name="about" rows="4" maxlength="2000">' + esc(x.about || '') + '</textarea></label>' +
+        '<datalist id="exp-orgs">' + insts.map(function (i) { return '<option value="' + esc(i.name) + '">'; }).join('') + '</datalist>' +
+        '<div class="formactions"><button class="btn" type="submit">' + (x.id ? 'Save the changes' : 'Add the role') + '</button></div></form>');
+    });
+  }
+  CQ.actions['exp-add'] = function () { experienceForm(null); };
+  CQ.actions['exp-edit'] = function (el) {
+    if (!CQ.me) return;
+    CQ.store.experience(CQ.me.id).then(function (list) { var x = list.filter(function (r) { return r.id === el.dataset.id; })[0]; if (x) experienceForm(x); });
+  };
+  CQ.changes['exp-current'] = function (el) { var row = el.form && el.form.querySelector('[data-end]'); if (row) row.hidden = el.checked; };
+  CQ.forms['exp-save'] = function (form) {
+    var f = form.elements, id = form.dataset.id || '';
+    function month(y, m) { return y.value && m.value ? y.value + '-' + m.value : ''; }
+    CQ.store.saveExperience(id, { role: f.role.value, organisation: f.organisation.value, place: f.place.value, about: f.about.value,
+      start: month(f.startYear, f.startMonth), end: month(f.endYear, f.endMonth), current: f.current.checked })
+      .then(function () {
+        CQ.closeModal();
+        var here = '#/u/' + CQ.me.id + '/experience';
+        if (window.location.hash === here) CQ.refresh(); else CQ.go(here);
+        CQ.toast(id ? 'Role updated' : 'Role added to your profile');
+      })
+      .catch(function (e) { CQ.toast(e.message); });
+  };
+  CQ.actions['exp-remove'] = function (el) {
+    if (!window.confirm('Remove this role from your profile?')) return;
+    CQ.store.removeExperience(el.dataset.id).then(function () { CQ.refresh(); CQ.toast('Role removed'); });
+  };
+
   CQ.views.profile = {
     flush: true,
     render: function (p) {
       var tab = p.tab || 'posts';
       return CQ.store.profile(p.id).then(function (u) {
         if (!u) return '<div class="view">' + CQ.pageHead('Profile not found') + '<div class="empty"><b>There is nobody at this address</b><p>The profile may have been removed.</p><a class="btn" href="#/people">Browse people</a></div></div>';
-        return Promise.all([tab === 'posts' ? CQ.store.feed({ authorId: u.id }) : null, tab === 'publications' ? CQ.store.publications(u.id) : null, CQ.store.datasets({ ownerId: u.id })]).then(function (r) {
+        return Promise.all([tab === 'posts' ? CQ.store.feed({ authorId: u.id }) : null, tab === 'publications' ? CQ.store.publications(u.id) : null, CQ.store.datasets({ ownerId: u.id }), CQ.store.experience(u.id)]).then(function (r) {
           var links = [];
           if (u.orcid) links.push('<a href="https://orcid.org/' + esc(u.orcid) + '" target="_blank" rel="noopener"' + (u.orcid_verified ? ' title="Signed in through orcid.org with this iD"' : '') + '>ORCID ' + esc(u.orcid) + (u.orcid_verified ? ', verified' : '') + '</a>');
           if (u.scholar_url) links.push('<a href="' + esc(u.scholar_url) + '" target="_blank" rel="noopener">Google Scholar</a>');
@@ -253,6 +334,7 @@
           function t(k, label, n) { return '<a href="#/u/' + esc(u.id) + (k === 'posts' ? '' : '/' + k) + '" aria-current="' + (tab === k) + '">' + label + (n !== undefined ? '<span class="n">' + n + '</span>' : '') + '</a>'; }
           var body = '';
           if (tab === 'posts') body = '<div style="max-width:760px">' + CQ.postsHTML(r[0], u.isMe ? 'You have not posted yet' : 'No posts yet', u.isMe ? 'Share what you are working on from the feed.' : u.name + ' has not posted anything yet.') + '</div>';
+          else if (tab === 'experience') body = experienceHTML(u, r[3]);
           else if (tab === 'publications') {
             var pubs = r[1];
             body = '<div style="max-width:820px">' + (u.isMe ? '<div class="formactions" style="margin:0 0 22px"><button class="btn btn--small" type="button" data-act="import-lookup">Import from ORCID or by name</button><button class="btn btn--small btn--line" type="button" data-act="import-scholar">Import a Google Scholar export</button></div>' : '') +
@@ -286,7 +368,7 @@
               '<button class="btn btn--white" type="button" data-act="follow-hero" data-id="' + esc(u.id) + '" aria-pressed="' + u.isFollowing + '">' + (u.isFollowing ? 'Following' : 'Follow') + '</button><button class="btn btn--ghost" type="button" data-act="dm-open" data-id="' + esc(u.id) + '">Message</button>') + '</div>' + moveBar + '</div>' +
             '<div class="hero__id"><h1>' + esc(u.name) + '</h1>' + (u.title ? '<p class="hero__sub">' + esc(u.title) + '</p>' : '') + (links.length ? '<div class="hero__links">' + links.join('') + '</div>' : '') + '</div></section>' +
             '<ul class="stats">' + chip(u.pubCount, 'publications') + chip(u.metrics.citations, 'citations') + chip(u.metrics.h, 'h-index') + chip(u.followers, 'followers', ' data-followers="' + esc(u.id) + '"') + chip(u.following, 'following') + '</ul>' +
-            '<div class="under-hero"><nav class="tabs" aria-label="Profile sections">' + t('posts', 'Posts', u.postCount) + t('publications', 'Publications', u.pubCount) + t('data', 'Data', r[2].length) + t('about', 'About') + '</nav>' + body + '</div>';
+            '<div class="under-hero"><nav class="tabs" aria-label="Profile sections">' + t('posts', 'Posts', u.postCount) + t('experience', 'Experience', r[3].length) + t('publications', 'Publications', u.pubCount) + t('data', 'Data', r[2].length) + t('about', 'About') + '</nav>' + body + '</div>';
         });
       });
     }

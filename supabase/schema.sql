@@ -102,6 +102,23 @@ create table if not exists public.publications (
 );
 create index if not exists publications_profile_idx on public.publications (profile_id);
 
+-- A member's work experience: the roles they have held, shown on their profile before their publications. "start"
+-- and "end" are the first day of the month the role began and ended, and a role with no "end" is one the member holds
+-- now. institution_id links the organisation to its page when it is one of the universities on The Grove.
+-- Added on 12 December 2026.
+create table if not exists public.experience (
+  id             text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
+  profile_id     text not null references public.profiles (id) on delete cascade,
+  role           text not null check (char_length(role) between 1 and 160),
+  organisation   text not null check (char_length(organisation) between 1 and 200),
+  institution_id text references public.institutions (id) on delete set null,
+  place          text not null default '' check (char_length(place) <= 120),
+  "start"        date not null check (extract(day from "start") = 1 and "start" >= date '1940-01-01'),
+  "end"          date check ("end" is null or (extract(day from "end") = 1 and "end" >= "start")),
+  about          text not null default '' check (char_length(about) <= 2000),
+  created_at     timestamptz not null default now()
+);
+
 create table if not exists public.labs (
   id             text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
   kind           text not null default 'Group' check (kind in ('Group', 'Lab')),
@@ -451,7 +468,7 @@ begin
 end $$;
 
 do $$ declare t text; begin
-  foreach t in array array['posts', 'comments', 'channel_messages', 'direct_messages', 'labs', 'datasets', 'opportunities', 'events', 'community_requests'] loop
+  foreach t in array array['posts', 'comments', 'channel_messages', 'direct_messages', 'labs', 'datasets', 'opportunities', 'events', 'community_requests', 'experience'] loop
     execute format('drop trigger if exists stamp on public.%I', t);
     execute format('create trigger stamp before insert or update on public.%I for each row execute function private.stamp()', t);
   end loop;
@@ -466,14 +483,14 @@ create trigger consent_stamp before insert or update on public.member_settings f
 do $$ declare t text; begin
   foreach t in array array['institutions', 'profiles', 'member_settings', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments',
     'communities', 'channels', 'memberships', 'community_requests', 'channel_messages', 'conversations', 'direct_messages', 'conferences', 'conference_attendees',
-    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings', 'sources', 'preprints', 'news'] loop
+    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings', 'sources', 'preprints', 'news', 'experience'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from anon, authenticated', t);
   end loop;
   -- what anyone can read
   foreach t in array array['institutions', 'profiles', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments', 'communities',
     'conferences', 'conference_attendees', 'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings',
-    'sources', 'preprints', 'news'] loop
+    'sources', 'preprints', 'news', 'experience'] loop
     execute format('grant select on table public.%I to anon, authenticated', t);
     execute format('drop policy if exists "Anyone can read" on public.%I', t);
     execute format('create policy "Anyone can read" on public.%I for select to anon, authenticated using (true)', t);
@@ -495,7 +512,7 @@ do $$ declare t text; begin
   create policy "Anyone reads a public community" on public.channel_messages for select to anon, authenticated
     using (exists (select 1 from public.channels ch join public.communities c on c.id = ch.community_id where ch.id = channel_messages.channel_id and not c.private));
   -- what a member can add to, change and remove (the policies below say which rows)
-  foreach t in array array['institutions', 'publications', 'labs', 'posts', 'communities', 'opportunities', 'datasets', 'events', 'member_settings'] loop
+  foreach t in array array['institutions', 'publications', 'labs', 'posts', 'communities', 'opportunities', 'datasets', 'events', 'member_settings', 'experience'] loop
     execute format('grant insert, update, delete on table public.%I to authenticated', t);
   end loop;
   foreach t in array array['follows', 'lab_members', 'post_likes', 'comments', 'channels', 'memberships', 'community_requests', 'channel_messages', 'conversations', 'conferences',
@@ -609,7 +626,10 @@ declare
     ['dataset_users', 'A member says they no longer use it', 'delete', 'profile_id = (select private.me())', ''],
     ['events', 'A member posts an event', 'insert', '', 'owner_id = (select private.me())'],
     ['events', 'A member changes their own event', 'update', 'owner_id = (select private.me())', 'owner_id = (select private.me())'],
-    ['events', 'A member removes their own event', 'delete', 'owner_id = (select private.me())', '']
+    ['events', 'A member removes their own event', 'delete', 'owner_id = (select private.me())', ''],
+    ['experience', 'A member adds a role of their own', 'insert', '', 'profile_id = (select private.me())'],
+    ['experience', 'A member changes a role of their own', 'update', 'profile_id = (select private.me())', 'profile_id = (select private.me())'],
+    ['experience', 'A member removes a role of their own', 'delete', 'profile_id = (select private.me())', '']
   ];
   i int;
 begin
@@ -651,6 +671,8 @@ create index if not exists opportunity_interest_profile_idx on public.opportunit
 create index if not exists datasets_owner_idx on public.datasets (owner_id);
 create index if not exists dataset_users_profile_idx on public.dataset_users (profile_id);
 create index if not exists events_owner_idx on public.events (owner_id);
+create index if not exists experience_profile_idx on public.experience (profile_id);
+create index if not exists experience_institution_idx on public.experience (institution_id);
 
 -- 5. Photos across the top of a profile ---------------------------------------------------------------------------
 -- One public bucket. A member can put files only in the folder named after their own account.

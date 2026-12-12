@@ -9,7 +9,7 @@
     [/^join\/(orcid|email)$/, 'join', ['method']],
     [/^feed(?:\/(following|all|institution|news))?$/, 'feed', ['scope']],
     [/^people$/, 'people', []],
-    [/^u\/([^/]+)(?:\/(publications|data|about))?$/, 'profile', ['id', 'tab']],
+    [/^u\/([^/]+)(?:\/(experience|publications|data|about))?$/, 'profile', ['id', 'tab']],
     [/^institutions(?:\/(groups))?$/, 'institutions', ['section']],
     [/^i\/([^/]+)(?:\/(groups|people|communities|posts|publications|about)(?:\/([^/]+))?)?$/, 'institution', ['id', 'tab', 'dept']],
     [/^g\/([^/]+)(?:\/(posts|publications|about))?$/, 'lab', ['id', 'tab']],
@@ -95,8 +95,8 @@
   /* What needs an account. Everything else can be read by anyone. */
   var ACCOUNT_ACTIONS = ['like', 'delete-post', 'follow', 'follow-hero', 'dm-open', 'dm-new', 'inst-add', 'inst-mine', 'lab-add', 'lab-join', 'lab-remove', 'conf-going', 'conf-remove',
     'community-new', 'community-join', 'community-leave', 'community-ask', 'community-unask', 'community-asks', 'ask-answer', 'member-remove', 'channel-new', 'nearby-notify', 'import-lookup', 'import-scholar', 'pub-remove', 'data-add', 'data-use', 'data-remove', 'cover-remove', 'opp-add', 'opp-interest', 'opp-remove',
-    'event-add', 'event-remove'];
-  var ACCOUNT_FORMS = ['post', 'comment', 'channel-send', 'dm-send', 'community-new', 'channel-new', 'inst-create', 'lab-create', 'data-add', 'opp-add', 'event-add', 'settings-profile'];
+    'event-add', 'event-remove', 'exp-add', 'exp-edit', 'exp-remove'];
+  var ACCOUNT_FORMS = ['post', 'comment', 'channel-send', 'dm-send', 'community-new', 'channel-new', 'inst-create', 'lab-create', 'data-add', 'opp-add', 'event-add', 'settings-profile', 'exp-save'];
   /* Whether signing in through orcid.org is on offer: always in the preview, and on the hosted site once it is set up. */
   CQ.orcidOn = function () { return CQ.store.mode === 'local' || !!(window.COLLOQUY_CONFIG || {}).orcidProvider; };
   CQ.signInChoices = function () {

@@ -613,8 +613,25 @@
       kind: 'Reading group', field: 'Statistics', start: day(9), end: '', time: '16:00 - 17:00, London time', place: 'LSE, London', attend: 'in person',
       about: 'We read Ledoit and Wolf on shrinkage, then compare the estimators on real data. Bring a laptop if you want to run the examples.', url: '', created_at: ago(2 * D) }];
 
+    /* Work experience for some of the sample researchers, invented like them, to show how a profile lists it. */
+    function job(id, who, role, inst, place, start, end, about) {
+      return { id: id, profile_id: who, role: role, organisation: institutions[inst].name, institution_id: inst, place: place, start: start + '-01', end: end ? end + '-01' : '', about: about, created_at: ago(30 * D) };
+    }
+    var experience = [
+      job('ex_sofia_1', 'p_sofia', 'Research Fellow in Statistics', 'i_lse', 'London', '2024-09', '',
+        'Estimating large covariance matrices, and comparing estimators fairly. I teach multivariate analysis on the MSc in Statistics.'),
+      job('ex_sofia_2', 'p_sofia', 'Teaching Fellow in Statistics', 'i_ucl', 'London', '2021-10', '2024-08',
+        'Taught regression and multivariate methods to undergraduates, and ran the department’s computing workshops.'),
+      job('ex_elena_1', 'p_elena', 'Postdoctoral Fellow in Finance', 'i_lse', 'London', '2025-01', '',
+        'Replicating stress testing models and writing down what was needed to make them run.'),
+      job('ex_elena_2', 'p_elena', 'Research Assistant', 'i_kcl', 'London', '2022-09', '2024-12', ''),
+      job('ex_mei_1', 'p_mei', 'Research Software Engineer', 'i_ucl', 'London', '2023-04', '',
+        'Moving research code to GPUs and keeping it correct, mostly eigensolvers.'),
+      job('ex_mei_2', 'p_mei', 'Scientific Software Developer', 'i_eth', 'Zurich, Switzerland', '2020-06', '2023-03', '')
+    ];
+
     return {
-      version: 2, meId: null, profiles: profiles, pubs: pubs, institutions: institutions, follows: follows, posts: posts, comments: comments,
+      version: 2, meId: null, profiles: profiles, pubs: pubs, experience: experience, institutions: institutions, follows: follows, posts: posts, comments: comments,
       communities: communities, memberships: memberships, requests: requests, cmessages: cm, conversations: conversations, dms: dms, conferences: conferences, attending: [],
       labs: labs, labMembers: labMembers, datasets: datasets, datasetUsers: datasetUsers, opps: opps, oppUsers: oppUsers, events: events, memberSettings: {},
       sources: sources, preprints: preprints, news: news, lookups: lookups

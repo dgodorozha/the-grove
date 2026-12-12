@@ -35,6 +35,8 @@
     if (!d.datasets) { d.datasets = fresh.datasets.filter(function (x) { return d.profiles[x.owner_id]; }); d.datasetUsers = fresh.datasetUsers.filter(function (x) { return d.profiles[x[1]]; }); }
     if (!d.opps) { d.opps = fresh.opps.filter(function (x) { return x.owner_id && d.profiles[x.owner_id]; }); d.oppUsers = fresh.oppUsers.filter(function (x) { return d.profiles[x[1]]; }); }
     if (!d.events) d.events = fresh.events.filter(function (x) { return d.profiles[x.owner_id]; });
+    /* Work experience on profiles (12 December 2026). */
+    if (!d.experience) d.experience = fresh.experience.filter(function (x) { return d.profiles[x.profile_id]; });
     /* A member's own settings, which now also hold what they agreed to when they joined (11 December 2026). */
     /* Each member's own, so that in the preview two people on one browser do not share them. */
     if (!d.memberSettings) { d.memberSettings = {}; if (d.nearbyNotify && d.meId) d.memberSettings[d.meId] = settingsOf({ nearby_notify: true }); }
@@ -65,6 +67,28 @@
     d.datasets = (d.datasets || []).filter(function (x) { return x.owner_id; }).concat(fresh.datasets.filter(function (x) { return !x.owner_id; }));
     return d;
   }
+  /* A role of work experience as it is kept, or what is wrong with it. d: role, organisation, place, start and end as
+     'YYYY-MM', current (true for a role the member holds now, which has no end) and about. Months are kept as their
+     first day, as the database keeps them. A role at one of the universities on The Grove is linked to its page. */
+  function experienceRow(d) {
+    function line(v, n) { return String(v || '').trim().replace(/\s+/g, ' ').slice(0, n); }
+    var year = new Date().getFullYear(), role = line(d.role, 160), organisation = line(d.organisation, 200);
+    function month(v) {
+      var x = /^(\d{4})-(\d{2})$/.exec(String(v || '')); if (!x) return '';
+      var y = Number(x[1]), m = Number(x[2]);
+      return y >= 1940 && y <= year + 6 && m >= 1 && m <= 12 ? x[1] + '-' + x[2] + '-01' : '';
+    }
+    var start = month(d.start), end = d.current ? '' : month(d.end);
+    if (!role) return 'Say what the role was.';
+    if (!organisation) return 'Say where you worked.';
+    if (!start) return 'Give the month and year the role began.';
+    if (start > (year + 1) + '-12-01') return 'A role can be listed up to a year before it begins.';
+    if (!d.current && !end) return 'Give the month and year the role ended, or tick that you hold it now.';
+    if (end && end < start) return 'The role ends before it begins.';
+    var i = Object.keys(db.institutions).filter(function (k) { var x = db.institutions[k]; return norm(x.name) === norm(organisation) || (x.short && norm(x.short) === norm(organisation)); })[0];
+    return { role: role, organisation: organisation, institution_id: i || '', place: line(d.place, 120), start: start, end: end, about: String(d.about || '').trim().slice(0, 2000) };
+  }
+
   /* Hosted mode: a change is sent to the database when it is saved, and whatever is answered next waits
      until the database has taken it. If it is refused, the answer is the reason. */
   var backend = null, writing = null;
@@ -450,6 +474,42 @@
       return ok(p.id);
     },
     removePublication: function (id) { var m = needMe(); db.pubs = db.pubs.filter(function (p) { return !(p.id === id && p.profile_id === m.id); }); save(); return ok(true); },
+
+    /* Work experience ------------------------------------------------------- */
+    /* The roles a member has held: those they hold now first, then the rest, the most recent first. */
+    experience: function (profileId) {
+      var list = (db.experience || []).filter(function (x) { return x.profile_id === profileId; }).map(function (x) {
+        var v = clone(x), i = inst(x.institution_id);
+        v.institution = i ? { id: i.id, name: i.name } : null;
+        return v;
+      });
+      list.sort(function (a, b) {
+        return (a.end ? 1 : 0) - (b.end ? 1 : 0) || String(b.end || '').localeCompare(String(a.end || '')) || String(b.start || '').localeCompare(String(a.start || ''));
+      });
+      return ok(list);
+    },
+    /* Adds a role, or with an id changes one of the member's own. */
+    saveExperience: function (id, d) {
+      var m = needMe(), row = experienceRow(d || {});
+      if (typeof row === 'string') return Promise.reject(new Error(row));
+      db.experience = db.experience || [];
+      if (id) {
+        var x = db.experience.filter(function (e) { return e.id === id && e.profile_id === m.id; })[0];
+        if (!x) return Promise.reject(new Error('That role is no longer on your profile.'));
+        Object.keys(row).forEach(function (k) { x[k] = row[k]; });
+      } else {
+        row.id = CQ.uid('ex'); row.profile_id = m.id; row.created_at = new Date().toISOString();
+        db.experience.push(row);
+      }
+      save(); emit('profile');
+      return ok(true);
+    },
+    removeExperience: function (id) {
+      var m = needMe();
+      db.experience = (db.experience || []).filter(function (e) { return !(e.id === id && e.profile_id === m.id); });
+      save(); emit('profile');
+      return ok(true);
+    },
 
     /* Institutions --------------------------------------------------------- */
     _ensureInstitution: function (d) {
