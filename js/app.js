@@ -9,7 +9,7 @@
     [/^join\/(orcid|email)$/, 'join', ['method']],
     [/^feed(?:\/(following|all|institution|news))?$/, 'feed', ['scope']],
     [/^people$/, 'people', []],
-    [/^u\/([^/]+)(?:\/(experience|publications|data|about))?$/, 'profile', ['id', 'tab']],
+    [/^u\/([^/]+)(?:\/(posts|experience|publications|data|about))?$/, 'profile', ['id', 'tab']],
     [/^institutions(?:\/(groups))?$/, 'institutions', ['section']],
     [/^i\/([^/]+)(?:\/(groups|people|communities|posts|publications|about)(?:\/([^/]+))?)?$/, 'institution', ['id', 'tab', 'dept']],
     [/^g\/([^/]+)(?:\/(posts|publications|about))?$/, 'lab', ['id', 'tab']],

@@ -9,7 +9,7 @@ A community for academics, researchers and staff. The site is a set of static fi
 
 - Front page, with every tab open to visitors. Nothing needs an account to be read; signing in with ORCID or email is asked for only when someone posts, follows, messages, joins or adds something
 - Joining ends with three boxes: news by email (left unticked, and up to the member), the terms of service and being 16 or over (both needed for a profile). The terms are at `#/terms`, with The Grove's address for questions and requests, and news by email can be started or stopped in Settings
-- Profile set up, with publications imported by ORCID iD or name (through OpenAlex) or from a Google Scholar export file
+- Profile set up, with publications imported by ORCID iD or name (through OpenAlex) or from a Google Scholar export file. A profile opens on About, then its posts, work experience, publications and data
 - Work experience on a profile, in its own tab before Publications: each role with its organisation, place, the months it began and ended (or that it is held now) and what it involved. Roles held now come first, then the rest, most recent first, each with how long it lasted. A role at a university on The Grove links to its page
 - Feed with posts, likes and comments, and news: headlines from the newsrooms of universities and research councils and articles by academics from The Conversation, each leading to the article on its publisher's site. Everyone shows a card of a few headlines for each day, below that day's posts, My institution shows a member's own university's, and News lists every headline
 - People search, profiles and following

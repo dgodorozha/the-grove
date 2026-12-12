@@ -321,7 +321,8 @@
   CQ.views.profile = {
     flush: true,
     render: function (p) {
-      var tab = p.tab || 'posts';
+      /* A profile opens on About, the first of its tabs. */
+      var tab = p.tab || 'about';
       return CQ.store.profile(p.id).then(function (u) {
         if (!u) return '<div class="view">' + CQ.pageHead('Profile not found') + '<div class="empty"><b>There is nobody at this address</b><p>The profile may have been removed.</p><a class="btn" href="#/people">Browse people</a></div></div>';
         return Promise.all([tab === 'posts' ? CQ.store.feed({ authorId: u.id }) : null, tab === 'publications' ? CQ.store.publications(u.id) : null, CQ.store.datasets({ ownerId: u.id }), CQ.store.experience(u.id)]).then(function (r) {
@@ -331,7 +332,7 @@
           if (u.website) links.push('<a href="' + esc(u.website) + '" target="_blank" rel="noopener">' + esc(u.website.replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>');
           var where = u.institution ? '<a href="#/i/' + esc(u.institution.id) + '">' + esc(u.institution.name) + '</a>' + (u.institution.city ? ', ' + esc(u.institution.city) : '') : 'No institution listed';
           function chip(n, label, attr) { return '<li><b' + (attr || '') + '>' + CQ.num(n) + '</b><span>' + label + '</span></li>'; }
-          function t(k, label, n) { return '<a href="#/u/' + esc(u.id) + (k === 'posts' ? '' : '/' + k) + '" aria-current="' + (tab === k) + '">' + label + (n !== undefined ? '<span class="n">' + n + '</span>' : '') + '</a>'; }
+          function t(k, label, n) { return '<a href="#/u/' + esc(u.id) + (k === 'about' ? '' : '/' + k) + '" aria-current="' + (tab === k) + '">' + label + (n !== undefined ? '<span class="n">' + n + '</span>' : '') + '</a>'; }
           var body = '';
           if (tab === 'posts') body = '<div style="max-width:760px">' + CQ.postsHTML(r[0], u.isMe ? 'You have not posted yet' : 'No posts yet', u.isMe ? 'Share what you are working on from the feed.' : u.name + ' has not posted anything yet.') + '</div>';
           else if (tab === 'experience') body = experienceHTML(u, r[3]);
@@ -368,7 +369,7 @@
               '<button class="btn btn--white" type="button" data-act="follow-hero" data-id="' + esc(u.id) + '" aria-pressed="' + u.isFollowing + '">' + (u.isFollowing ? 'Following' : 'Follow') + '</button><button class="btn btn--ghost" type="button" data-act="dm-open" data-id="' + esc(u.id) + '">Message</button>') + '</div>' + moveBar + '</div>' +
             '<div class="hero__id"><h1>' + esc(u.name) + '</h1>' + (u.title ? '<p class="hero__sub">' + esc(u.title) + '</p>' : '') + (links.length ? '<div class="hero__links">' + links.join('') + '</div>' : '') + '</div></section>' +
             '<ul class="stats">' + chip(u.pubCount, 'publications') + chip(u.metrics.citations, 'citations') + chip(u.metrics.h, 'h-index') + chip(u.followers, 'followers', ' data-followers="' + esc(u.id) + '"') + chip(u.following, 'following') + '</ul>' +
-            '<div class="under-hero"><nav class="tabs" aria-label="Profile sections">' + t('posts', 'Posts', u.postCount) + t('experience', 'Experience', r[3].length) + t('publications', 'Publications', u.pubCount) + t('data', 'Data', r[2].length) + t('about', 'About') + '</nav>' + body + '</div>';
+            '<div class="under-hero"><nav class="tabs" aria-label="Profile sections">' + t('about', 'About') + t('posts', 'Posts', u.postCount) + t('experience', 'Experience', r[3].length) + t('publications', 'Publications', u.pubCount) + t('data', 'Data', r[2].length) + '</nav>' + body + '</div>';
         });
       });
     }
