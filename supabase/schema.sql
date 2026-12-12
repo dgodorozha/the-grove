@@ -47,6 +47,10 @@ create table if not exists public.profiles (
   sample         boolean not null default false,
   joined         timestamptz not null default now()
 );
+-- Which part of the photo across the top of a profile shows: the point of the photo, as percentages across and down
+-- it, that the member put in place. Empty means the middle. Added on 11 December 2026.
+alter table public.profiles add column if not exists cover_x numeric(4,1) check (cover_x between 0 and 100);
+alter table public.profiles add column if not exists cover_y numeric(4,1) check (cover_y between 0 and 100);
 
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'institutions_added_by_fkey') then
@@ -522,8 +526,8 @@ do $$ begin
 end $$;
 -- A profile: a member sets these columns and no others, so the account it belongs to, the sample mark and the
 -- verified mark cannot be forged.
-grant insert (id, name, title, institution_id, fields, bio, orcid, scholar_url, website, openalex_id, metrics, imported, cover, joined) on table public.profiles to authenticated;
-grant update (name, title, institution_id, fields, bio, orcid, scholar_url, website, openalex_id, metrics, imported, cover) on table public.profiles to authenticated;
+grant insert (id, name, title, institution_id, fields, bio, orcid, scholar_url, website, openalex_id, metrics, imported, cover, cover_x, cover_y, joined) on table public.profiles to authenticated;
+grant update (name, title, institution_id, fields, bio, orcid, scholar_url, website, openalex_id, metrics, imported, cover, cover_x, cover_y) on table public.profiles to authenticated;
 grant delete on table public.profiles to authenticated;
 -- A message between two people: it can be sent, and the person it was sent to can mark it as read. Nothing else.
 grant insert on table public.direct_messages to authenticated;

@@ -270,14 +270,20 @@
               (!u.bio && !(u.fields || []).length && u.isMe ? '<dt>Tell people what you work on</dt><dd><a class="btn btn--small" href="#/settings" style="margin-top:6px">Edit profile</a></dd>' : '') + '</dl>';
           }
           /* A photo is shown only if it is one the member put there: a picture held in the browser, or on the hosted site a file in The Grove's own storage. */
-          var photo = u.cover && (COVER.test(u.cover) || (CQ.backend && CQ.backend.isCover(u.cover))) ? '<img class="hero__photo" src="' + esc(u.cover) + '" alt=""><div class="hero__scrim"></div>' : '';
+          var at = coverAt(u);
+          var photo = u.cover && (COVER.test(u.cover) || (CQ.backend && CQ.backend.isCover(u.cover))) ? '<img class="hero__photo" src="' + esc(u.cover) + '" alt="" style="object-position:' + at.x + '% ' + at.y + '%" data-x="' + at.x + '" data-y="' + at.y + '"><div class="hero__scrim"></div>' : '';
           var photoTools = '<label class="btn btn--ghost filebtn">' + CQ.icon('photo') + (photo ? 'Change the photo' : 'Add a photo') + '<input type="file" accept="image/jpeg,image/png,image/webp" data-change="cover-pick"></label>' +
-            (photo ? '<button class="btn btn--ghost" type="button" data-act="cover-remove">Remove the photo</button>' : '');
+            (photo ? '<button class="btn btn--ghost" type="button" data-act="cover-move">Reposition the photo</button><button class="btn btn--ghost" type="button" data-act="cover-remove">Remove the photo</button>' : '');
+          /* For moving the photo: a surface over the whole box to drag, and a bar to save or cancel. Both are hidden until then. */
+          var mover = u.isMe && photo;
+          var grip = mover ? '<div class="hero__grip" data-grip tabindex="-1" role="application" aria-label="The photo across the top of your profile" aria-describedby="grip-how"></div>' : '';
+          var moveBar = mover ? '<div class="hero__movebar"><p class="hero__hint" id="grip-how">Drag the photo into place<span class="sr">, or move it with the arrow keys. Enter saves and Escape cancels</span></p>' +
+            '<button class="btn btn--white" type="button" data-act="cover-move-save">Save the position</button><button class="btn btn--ghost" type="button" data-act="cover-move-cancel" data-leave>Cancel</button></div>' : '';
           /* The box takes the colour of the member's institution, unless they have put a photo there. */
           var colour = !photo && u.institution && CQ.brandOf(u.institution) ? CQ.brandStyle(u.institution) : '';
-          return '<section class="hero' + (photo ? ' hero--photo' : colour ? ' hero--brand' : '') + '"' + colour + '>' + photo + '<div class="hero__top"><p class="hero__context">' + where + (u.sample ? '<span class="pill">Sample profile</span>' : '') + '</p>' +
+          return '<section class="hero' + (photo ? ' hero--photo' : colour ? ' hero--brand' : '') + '"' + colour + '>' + photo + grip + '<div class="hero__top"><p class="hero__context">' + where + (u.sample ? '<span class="pill">Sample profile</span>' : '') + '</p>' +
             '<div class="hero__actions">' + (u.isMe ? photoTools + '<a class="btn btn--white" href="#/settings">Edit profile</a>' :
-              '<button class="btn btn--white" type="button" data-act="follow-hero" data-id="' + esc(u.id) + '" aria-pressed="' + u.isFollowing + '">' + (u.isFollowing ? 'Following' : 'Follow') + '</button><button class="btn btn--ghost" type="button" data-act="dm-open" data-id="' + esc(u.id) + '">Message</button>') + '</div></div>' +
+              '<button class="btn btn--white" type="button" data-act="follow-hero" data-id="' + esc(u.id) + '" aria-pressed="' + u.isFollowing + '">' + (u.isFollowing ? 'Following' : 'Follow') + '</button><button class="btn btn--ghost" type="button" data-act="dm-open" data-id="' + esc(u.id) + '">Message</button>') + '</div>' + moveBar + '</div>' +
             '<div class="hero__id"><h1>' + esc(u.name) + '</h1>' + (u.title ? '<p class="hero__sub">' + esc(u.title) + '</p>' : '') + (links.length ? '<div class="hero__links">' + links.join('') + '</div>' : '') + '</div></section>' +
             '<ul class="stats">' + chip(u.pubCount, 'publications') + chip(u.metrics.citations, 'citations') + chip(u.metrics.h, 'h-index') + chip(u.followers, 'followers', ' data-followers="' + esc(u.id) + '"') + chip(u.following, 'following') + '</ul>' +
             '<div class="under-hero"><nav class="tabs" aria-label="Profile sections">' + t('posts', 'Posts', u.postCount) + t('publications', 'Publications', u.pubCount) + t('data', 'Data', r[2].length) + t('about', 'About') + '</nav>' + body + '</div>';
@@ -304,12 +310,92 @@
       img.src = url;
     });
   }
+  /* A new photo starts in the middle, and the member is asked straight away which part of it should show. */
   CQ.changes['cover-pick'] = function (el) {
     var file = el.files && el.files[0]; if (!file) return;
-    readPhoto(file).then(function (data) { return CQ.store.setCover(data); }).then(function () { CQ.refresh(); CQ.toast('Photo added to your profile'); })
+    readPhoto(file).then(function (data) { return CQ.store.setCover(data); }).then(function () { return CQ.refresh(); })
+      .then(function () { CQ.toast('Photo added to your profile'); startMoving(true); })
       .catch(function (e) { CQ.toast(e.message); if ('value' in el) el.value = ''; });
   };
   CQ.actions['cover-remove'] = function () { CQ.store.removeCover().then(function () { CQ.refresh(); CQ.toast('Photo removed'); }); };
+
+  /* Which part of the photo shows. It is kept as the point of the photo, in percentages across and down it, that sits at
+     the same point of the box, so the same part shows on a phone and on a wide screen although the box is a different
+     shape on each. A photo nobody has moved sits in the middle. */
+  function coverAt(u) {
+    function pc(v) { var n = Number(v); return v === null || v === undefined || v === '' || !isFinite(n) ? 50 : Math.round(Math.min(100, Math.max(0, n)) * 10) / 10; }
+    return { x: pc(u.cover_x), y: pc(u.cover_y) };
+  }
+  var moving = null;
+  /* How far the photo can travel, in pixels, beyond the box it fills. A photo can move only the way it overflows. */
+  function room(img) {
+    var bw = img.clientWidth, bh = img.clientHeight, nw = img.naturalWidth, nh = img.naturalHeight;
+    if (!bw || !bh || !nw || !nh) return { x: 0, y: 0 };
+    var s = Math.max(bw / nw, bh / nh);
+    return { x: Math.max(0, nw * s - bw), y: Math.max(0, nh * s - bh) };
+  }
+  function place(x, y) {
+    moving.x = Math.round(Math.min(100, Math.max(0, x)) * 10) / 10;
+    moving.y = Math.round(Math.min(100, Math.max(0, y)) * 10) / 10;
+    moving.img.style.objectPosition = moving.x + '% ' + moving.y + '%';
+  }
+  function stillMoving() { if (moving && !document.body.contains(moving.hero)) moving = null; return moving; }
+  function startMoving(fresh) {
+    var hero = document.querySelector('.hero--photo'), img = hero && hero.querySelector('.hero__photo'), grip = hero && hero.querySelector('[data-grip]');
+    if (!img || !grip) return;
+    var x = Number(img.dataset.x), y = Number(img.dataset.y), leave = hero.querySelector('[data-leave]');
+    moving = { hero: hero, img: img, x: x, y: y, from: { x: x, y: y }, drag: null };
+    if (leave) leave.textContent = fresh ? 'Leave it in the middle' : 'Cancel';
+    hero.classList.add('hero--moving');
+    grip.tabIndex = 0;
+    /* The photo follows the pointer: dragging it down shows more of its top. */
+    grip.onpointerdown = function (e) {
+      if (!stillMoving() || e.button > 0) return;
+      e.preventDefault();
+      try { grip.setPointerCapture(e.pointerId); } catch (err) { /* the drag still works while the pointer stays over the photo */ }
+      moving.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: moving.x, y: moving.y, room: room(img) };
+      hero.classList.add('is-dragging');
+      grip.focus({ preventScroll: true });
+    };
+    grip.onpointermove = function (e) {
+      var d = stillMoving() && moving.drag; if (!d || e.pointerId !== d.id) return;
+      place(d.room.x ? d.x - (e.clientX - d.sx) / d.room.x * 100 : d.x, d.room.y ? d.y - (e.clientY - d.sy) / d.room.y * 100 : d.y);
+    };
+    grip.onpointerup = grip.onpointercancel = function (e) {
+      if (!stillMoving() || !moving.drag || e.pointerId !== moving.drag.id) return;
+      moving.drag = null; hero.classList.remove('is-dragging');
+    };
+    /* The arrow keys move it the same way, a little at a time, or further with Shift. */
+    grip.onkeydown = function (e) {
+      if (!stillMoving()) return;
+      if (e.key === 'Enter') { e.preventDefault(); return CQ.actions['cover-move-save'](); }
+      if (e.key === 'Escape') { e.preventDefault(); return CQ.actions['cover-move-cancel'](); }
+      var step = e.shiftKey ? 10 : 2, r = room(img);
+      var dx = e.key === 'ArrowLeft' ? step : e.key === 'ArrowRight' ? -step : 0, dy = e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0;
+      if (!dx && !dy) return;
+      e.preventDefault();
+      place(moving.x + (r.x ? dx : 0), moving.y + (r.y ? dy : 0));
+    };
+    grip.focus({ preventScroll: true });
+  }
+  function moveButton() { var b = document.querySelector('[data-act="cover-move"]'); if (b) b.focus({ preventScroll: true }); }
+  CQ.actions['cover-move'] = function () { startMoving(false); };
+  CQ.actions['cover-move-cancel'] = function () {
+    if (!stillMoving()) return;
+    var m = moving; moving = null;
+    m.img.style.objectPosition = m.from.x + '% ' + m.from.y + '%';
+    m.hero.classList.remove('hero--moving', 'is-dragging');
+    var grip = m.hero.querySelector('[data-grip]'); if (grip) grip.tabIndex = -1;
+    moveButton();
+  };
+  CQ.actions['cover-move-save'] = function () {
+    if (!stillMoving()) return;
+    var m = moving;
+    CQ.store.setCoverPosition(m.x, m.y).then(function () { moving = null; return CQ.refresh(); })
+      .then(function () { CQ.toast('Photo position saved'); moveButton(); }, function (e) { CQ.toast(e.message); });
+  };
+  /* Hosted: a page that is being redrawn because something new arrived must not throw the photo back while it is moved. */
+  CQ.movingPhoto = function () { return !!stillMoving(); };
 
   CQ.actions['follow-hero'] = function (el) {
     var on = el.getAttribute('aria-pressed') === 'true';

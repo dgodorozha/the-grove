@@ -352,23 +352,36 @@
       if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(dataUrl || ''))) return Promise.reject(new Error('That file could not be read as a photo.'));
       if (dataUrl.length > 900000) return Promise.reject(new Error('That photo is too large to keep. Try a smaller one.'));
       if (backend) {
-        /* Hosted: the photo goes to file storage and the profile keeps its address. */
+        /* Hosted: the photo goes to file storage and the profile keeps its address. A new photo starts in the middle. */
         return backend.uploadCover(dataUrl).then(function (url) {
           var mine = needMe(), old = mine.cover;
-          mine.cover = url; save(); emit('profile');
+          mine.cover = url; mine.cover_x = null; mine.cover_y = null; save(); emit('profile');
           return ok(true).then(function (v) { if (old) backend.removeCover(old, url); return v; });
         });
       }
-      var before = m.cover;
-      m.cover = dataUrl;
+      var before = { cover: m.cover, x: m.cover_x, y: m.cover_y };
+      m.cover = dataUrl; m.cover_x = null; m.cover_y = null;
       try { window.localStorage.setItem(KEY, JSON.stringify(db)); }
-      catch (e) { if (before) m.cover = before; else delete m.cover; return Promise.reject(new Error('There is no room left in this browser for that photo. Try a smaller one.')); }
+      catch (e) {
+        if (before.cover) { m.cover = before.cover; m.cover_x = before.x; m.cover_y = before.y; } else { delete m.cover; delete m.cover_x; delete m.cover_y; }
+        return Promise.reject(new Error('There is no room left in this browser for that photo. Try a smaller one.'));
+      }
       emit('profile');
+      return ok(true);
+    },
+    /* Which part of the photo shows: the point of it, as percentages across and down, that the member put in place.
+       Kept to a tenth, as the database keeps it. */
+    setCoverPosition: function (x, y) {
+      var m = needMe();
+      function pc(v) { var n = Number(v); return v === null || v === '' || !isFinite(n) ? null : Math.round(Math.min(100, Math.max(0, n)) * 10) / 10; }
+      if (!m.cover) return Promise.reject(new Error('There is no photo to move.'));
+      if (pc(x) === null || pc(y) === null) return Promise.reject(new Error('That position could not be kept.'));
+      m.cover_x = pc(x); m.cover_y = pc(y); save(); emit('profile');
       return ok(true);
     },
     removeCover: function () {
       var m = needMe(), old = m.cover;
-      delete m.cover; save(); emit('profile');
+      delete m.cover; m.cover_x = null; m.cover_y = null; save(); emit('profile');
       return ok(true).then(function (v) { if (backend && old) backend.removeCover(old); return v; });
     },
     people: function (opts) {

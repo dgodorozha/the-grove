@@ -39,7 +39,7 @@
   var T = [
     table('institutions', { id: 's', name: 's', short: 's', city: 's', country: 's', type: 's', website: 's', ror: 's', brand: 's', brand_fg: 's', groups: 'j', added_by: 'fk' },
       { rows: function (db) { return vals(db.institutions); }, build: function (db, rows) { db.institutions = byId(rows); } }),
-    table('profiles', { id: 's', name: 's', title: 's', institution_id: 'fk', fields: 'j', bio: 's', orcid: 's', orcid_verified: 'b', scholar_url: 's', website: 's', openalex_id: 's', metrics: 'j', imported: 'j', cover: 's', sample: 'b', joined: 't' },
+    table('profiles', { id: 's', name: 's', title: 's', institution_id: 'fk', fields: 'j', bio: 's', orcid: 's', orcid_verified: 'b', scholar_url: 's', website: 's', openalex_id: 's', metrics: 'j', imported: 'j', cover: 's', cover_x: 'n', cover_y: 'n', sample: 'b', joined: 't' },
       { ro: ['orcid_verified', 'sample'], rows: function (db) { return vals(db.profiles); }, build: function (db, rows) { db.profiles = byId(rows); } }),
     /* A member's own settings and what they agreed to when they joined. The database writes the times itself. */
     table('member_settings', { profile_id: 's', nearby_notify: 'b', news_emails: 'b', terms_version: 's', over_16: 'b' }, { key: ['profile_id'], mine: true, parent: ['profile_id', 'profiles'],

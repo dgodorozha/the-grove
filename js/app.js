@@ -239,7 +239,7 @@
     if (type === 'remote') {
       CQ.updateUnread();
       var at = document.activeElement, typing = at && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) && at.type !== 'search' && (at.value || at.tagName === 'SELECT');
-      if (!typing && !document.querySelector('.modal')) CQ.render({ keepScroll: true, stay: true });
+      if (!typing && !document.querySelector('.modal') && !(CQ.movingPhoto && CQ.movingPhoto())) CQ.render({ keepScroll: true, stay: true });
     }
   });
   /* Hosted: a change the database refused, in a place that had no answer of its own for that. */
