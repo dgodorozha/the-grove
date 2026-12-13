@@ -641,6 +641,18 @@ begin
   end loop;
 end $$;
 
+-- Whether The Grove takes new members. While it is in pre-launch it does not: members who already have a profile carry
+-- on as before, and nobody can make a new one, whatever asks. The site keeps the same rule (CQ.JOINING_OPEN in
+-- js/app.js). To open The Grove, change false to true here, run these lines, and set that to true as well.
+-- Added on 13 December 2026.
+create or replace function private.joining_open() returns boolean
+language sql stable set search_path = '' as $$ select false $$;
+revoke all on function private.joining_open() from public;
+grant execute on function private.joining_open() to authenticated;
+drop policy if exists "Only while The Grove takes new members" on public.profiles;
+create policy "Only while The Grove takes new members" on public.profiles as restrictive for insert to authenticated
+  with check ((select private.joining_open()));
+
 -- An earlier version of this file kept the helpers where the API could reach them. They are removed here, after
 -- the rules above have been made again without them.
 drop function if exists public.in_conversation(text);
