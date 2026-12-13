@@ -351,9 +351,11 @@
     signedIn: function () { return !!session; },
 
     /* Email: a short code is sent, and typing it in signs the person in. The link in the same email does too. */
+    /* While The Grove takes no new members (CQ.JOINING_OPEN), a code goes only to an address that has an account. */
     sendCode: function (email) {
-      return run(sb.auth.signInWithOtp({ email: email, options: { shouldCreateUser: true, emailRedirectTo: siteUrl() } }), 'The email could not be sent.').catch(function (e) {
+      return run(sb.auth.signInWithOtp({ email: email, options: { shouldCreateUser: CQ.JOINING_OPEN === true, emailRedirectTo: siteUrl() } }), 'The email could not be sent.').catch(function (e) {
         var c = e.cause || {}, m = c.message || '', code = c.code || '';
+        if (code === 'otp_disabled' || code === 'signup_disabled' || /signups? not allowed|sign ?ups? (are )?disabled/i.test(m)) throw fail({ message: '' }, 'There is no account for that address. The Grove is in pre-launch and is not taking new members yet.');
         /* Until the project sends through its own mail provider, Supabase sends only to the project's own team. */
         if (code === 'email_address_not_authorized' || /not authorized/i.test(m)) throw fail({ message: '' }, 'The Grove cannot send email to that address yet. Its email is still being set up.');
         if (code === 'email_address_invalid') throw fail({ message: '' }, 'That address was not accepted. Check it and try again.');

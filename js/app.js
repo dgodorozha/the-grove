@@ -4,6 +4,13 @@
   var CQ = window.CQ = window.CQ || {};
   var esc = CQ.esc;
 
+  /* Whether The Grove takes new members. While it is in pre-launch it does not: people who already have an account
+     sign in as before, a line above every page says so, and nobody can make a new profile. The database keeps the
+     same rule (private.joining_open in supabase/schema.sql). To open The Grove, set this to true and make that answer
+     true; SETUP.md says how. */
+  CQ.JOINING_OPEN = false;
+  CQ.PRELAUNCH = 'The Grove is in pre-launch and is not taking new members yet. If you already have an account, sign in as usual.';
+
   var ROUTES = [
     [/^$/, 'home', []],
     [/^join\/(orcid|email)$/, 'join', ['method']],
@@ -101,11 +108,12 @@
   CQ.orcidOn = function () { return CQ.store.mode === 'local' || !!(window.COLLOQUY_CONFIG || {}).orcidProvider; };
   CQ.signInChoices = function () {
     var orcid = CQ.orcidOn();
-    return '<div class="formactions">' + (orcid ? '<a class="btn" href="#/join/orcid">Sign in with ORCID</a>' : '') + '<a class="btn' + (orcid ? ' btn--line' : '') + '" href="#/join/email">Continue with email</a>' +
+    return '<div class="formactions">' + (orcid ? '<a class="btn" href="#/join/orcid">Sign in with ORCID</a>' : '') + '<a class="btn' + (orcid ? ' btn--line' : '') + '" href="#/join/email">' + (CQ.JOINING_OPEN ? 'Continue with email' : 'Sign in with email') + '</a>' +
       (CQ.store.mode === 'local' ? '<button class="linkbtn" type="button" data-act="sample-in">Try it as a sample member</button>' : '') + '</div>';
   };
   CQ.askSignIn = function () {
-    CQ.modal('Sign in to take part', '<p class="muted">Everything on The Grove can be read without an account. To post, follow, message, join or add something, sign in first.</p>' + CQ.signInChoices());
+    CQ.modal('Sign in to take part', '<p class="muted">Everything on The Grove can be read without an account. To post, follow, message, join or add something, sign in first.</p>' +
+      (CQ.JOINING_OPEN ? '' : '<p class="note" style="margin:14px 0 0">' + CQ.PRELAUNCH + '</p>') + CQ.signInChoices());
   };
   CQ.actions['sign-in'] = function () { CQ.askSignIn(); };
   CQ.actions['sample-in'] = function () {
@@ -247,6 +255,13 @@
     if (!(e.reason && e.reason.colloquy)) return;
     e.preventDefault(); CQ.toast(e.reason.message); CQ.render({ keepScroll: true, stay: true });
   });
+  /* While The Grove is in pre-launch, a line above every page says so. */
+  if (!CQ.JOINING_OPEN) {
+    var notice = document.createElement('p');
+    notice.className = 'prelaunch'; notice.setAttribute('role', 'note');
+    notice.textContent = 'The Grove is in pre-launch and is not accepting sign-ups yet. Members who already have an account can still sign in.';
+    document.body.insertBefore(notice, document.getElementById('app'));
+  }
   /* Hosted: the first reading of the database can take a moment on a slow connection. Say so, but only if it does. */
   var opening = CQ.store.mode === 'supabase' ? window.setTimeout(function () {
     if (!ready) document.getElementById('app').innerHTML = '<p class="starting" role="status">Opening The Grove</p>';

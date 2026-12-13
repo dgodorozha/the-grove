@@ -28,7 +28,7 @@
           '<section class="stage">' +
             '<div class="stage__text"><p>The Grove</p>' +
               (orcid ? '<a class="arrow" href="#/join/orcid">Sign in with ORCID' + CQ.orcidMark + '</a>' : '') +
-              '<a class="arrow" href="#/join/email">Continue with email</a>' +
+              '<a class="arrow" href="#/join/email">' + (CQ.JOINING_OPEN ? 'Continue with email' : 'Sign in with email') + '</a>' +
               '<a class="arrow" href="#/feed">Look around first</a></div>' +
             '<div class="stage__scene"><canvas class="stage__grove" role="img" tabindex="0" aria-label="People reading and talking under a tree">People reading and talking under a tree</canvas>' +
               '<p class="stage__hint" aria-hidden="true"><span>Drag to turn</span><span>Turn with the left and right arrow keys</span></p></div>' +
@@ -61,6 +61,8 @@
 
   function sideHTML(step) {
     function s(n, label, line) { return '<li' + (n === step ? ' aria-current="step"' : '') + '><b>' + label + '</b><span>' + line + '</span></li>'; }
+    /* In pre-launch the page is for signing in only. */
+    if (!CQ.JOINING_OPEN) return '<aside class="welcome__side">' + CQ.brand(true, '#/') + '<h1>Sign in</h1><p>' + esc(CQ.PRELAUNCH) + '</p></aside>';
     return '<aside class="welcome__side">' + CQ.brand(true, '#/') +
       '<h1>Set up your profile</h1><p>Three short steps. You can change everything afterwards.</p>' +
       '<ol class="welcome__steps">' + s('account', 'Sign in', CQ.orcidOn() ? 'ORCID or email' : 'A code sent to your email') + s('import', 'Import', 'Papers and affiliation') + s('details', 'Check', 'Your details') + '</ol></aside>';
@@ -81,9 +83,11 @@
         '<div class="formactions"><button class="btn" type="submit"' + (J.busy ? ' disabled' : '') + '>' + (J.busy ? 'Checking' : 'Continue') + '</button>' +
         '<button class="linkbtn" type="button" data-act="join-resend">Send a new code</button><button class="linkbtn" type="button" data-act="join-other-email">Use a different address</button></div></form>';
     }
-    return '<h2>Continue with email</h2>' +
-      '<p class="note">A code is sent to your address to check that it is yours. There is no password, and your address is never shown to other members.</p>' + errorHTML() +
-      '<form data-form="join-email" novalidate><label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="email" value="' + esc(J.email) + '" required><small>A university address is a good choice if you have one.</small></label>' +
+    var open = CQ.JOINING_OPEN;
+    return '<h2>' + (open ? 'Continue with email' : 'Sign in with email') + '</h2>' +
+      '<p class="note">' + (open ? 'A code is sent to your address to check that it is yours. There is no password, and your address is never shown to other members.' :
+        'A code is sent to the address you joined with. There is no password, and your address is never shown to other members.') + '</p>' + errorHTML() +
+      '<form data-form="join-email" novalidate><label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="email" value="' + esc(J.email) + '" required>' + (open ? '<small>A university address is a good choice if you have one.</small>' : '') + '</label>' +
       '<div class="formactions"><button class="btn" type="submit"' + (J.busy ? ' disabled' : '') + '>' + (J.busy ? 'Sending the code' : 'Send me a code') + '</button>' + (CQ.orcidOn() ? '<a href="#/join/orcid">Sign in with ORCID instead</a>' : '') + '</div></form>';
   }
   function accountHTML() {
@@ -94,7 +98,7 @@
         '<form data-form="join-orcid" novalidate><label class="field"><span>ORCID iD</span><input class="input" name="orcid" inputmode="numeric" autocomplete="off" placeholder="0000-0002-1825-0097" value="' + esc(J.orcid) + '" required><small>Sixteen digits in four groups. You will find it on your ORCID record.</small></label>' +
         '<div class="formactions"><button class="btn" type="submit"' + (J.busy ? ' disabled' : '') + '>' + (J.busy ? 'Looking you up' : 'Continue') + '</button><a href="#/join/email">I do not have an ORCID iD</a></div></form>';
     }
-    return '<h2>Continue with email</h2>' +
+    return '<h2>' + (CQ.JOINING_OPEN ? 'Continue with email' : 'Sign in with email') + '</h2>' +
       '<p class="note">No email is sent and there is no password yet. For now your account is kept in this browser.</p>' + errorHTML() +
       '<form data-form="join-email" novalidate><label class="field"><span>Full name</span><input class="input" name="name" autocomplete="name" value="' + esc(J.name) + '" required></label>' +
       '<label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="email" value="' + esc(J.email) + '" required><small>A university address makes it easier for colleagues to recognise you.</small></label>' +
@@ -131,6 +135,12 @@
     return '<h2>Bring in your publications</h2>' + (J.notice ? '<p class="note">' + esc(J.notice) + '</p>' : '') + errorHTML() +
       '<div class="choice">' + c('name', 'Look me up', 'by name or ORCID iD') + c('scholar', 'Google Scholar', 'from an export file') + c('skip', 'Skip for now', 'start with a blank profile') + '</div>' + body + leaveHTML();
   }
+
+  /* In pre-launch, someone who has signed in but has no profile cannot make one yet. */
+  function closedHTML() {
+    return '<h2>The Grove is not taking new members yet</h2><p class="note">It is in pre-launch. Your profile can be made once it opens.</p>' + errorHTML() + leaveHTML();
+  }
+  function stepHTML() { return J.step === 'closed' ? closedHTML() : J.step === 'account' ? accountHTML() : J.step === 'import' ? importHTML() : detailsHTML(); }
 
   /* Hosted: someone who has signed in but not yet made a profile can change their mind. */
   function leaveHTML() {
@@ -189,18 +199,18 @@
       if (!J || J.method !== p.method) { var sent = J && J.sent && p.method === 'email' ? J.email : ''; J = freshJoin(p.method); if (sent) { J.email = sent; J.sent = true; } }
       return (CQ.store.mode === 'supabase' && J.step === 'account' ? CQ.store.session() : Promise.resolve(null)).then(function (who) {
         /* Hosted: back from orcid.org or from the link in the email, signed in but with no profile yet. Go on from there. */
-        if (who) {
+        if (who && !CQ.JOINING_OPEN) { J.email = who.email; J.sent = false; J.step = 'closed'; }
+        else if (who) {
           J.email = who.email; J.sent = false; J.step = 'import';
           if (who.orcid) { J.orcid = who.orcid; J.name = who.name; J.busy = true; J.notice = 'Looking up the public record for ORCID ' + who.orcid + '.'; window.setTimeout(lookupOrcid, 0); }
         }
-        var body = J.step === 'account' ? accountHTML() : J.step === 'import' ? importHTML() : detailsHTML();
-        return '<div class="welcome">' + sideHTML(J.step) + '<main class="welcome__main" id="join-main">' + body + '</main></div>';
+        return '<div class="welcome">' + sideHTML(J.step) + '<main class="welcome__main" id="join-main">' + stepHTML() + '</main></div>';
       });
     }
   };
   function redraw(focusSel) {
     var main = document.getElementById('join-main'); if (!main) return;
-    main.innerHTML = J.step === 'account' ? accountHTML() : J.step === 'import' ? importHTML() : detailsHTML();
+    main.innerHTML = stepHTML();
     var side = document.querySelector('.welcome__side'); if (side) side.outerHTML = sideHTML(J.step);
     var el = focusSel ? main.querySelector(focusSel) : main.querySelector('h2');
     if (el) { if (!focusSel) el.setAttribute('tabindex', '-1'); el.focus(); }
@@ -217,6 +227,7 @@
     J.orcid = m[1].toUpperCase();
     CQ.store.signInExisting({ orcid: J.orcid }).then(function (known) {
       if (known) { J = null; CQ.go('#/feed'); CQ.toast('Welcome back, ' + known.name.split(' ')[0]); return; }
+      if (!CQ.JOINING_OPEN) { J.error = 'There is no account for that ORCID iD. The Grove is in pre-launch and is not taking new members yet.'; return redraw('input[name=orcid]'); }
       J.busy = true; redraw('button[type=submit]');
       return lookupOrcid();
     });
@@ -240,7 +251,7 @@
     J.busy = true; J.error = ''; redraw('button[type=submit]');
     CQ.store.verifyCode(J.email, code).then(function (known) {
       if (known) { J = null; CQ.go('#/feed'); CQ.toast('Welcome back, ' + known.name.split(' ')[0]); return; }
-      J.busy = false; J.sent = false; J.step = 'import'; redraw();
+      J.busy = false; J.sent = false; J.step = CQ.JOINING_OPEN ? 'import' : 'closed'; redraw();
     }).catch(function (e) { J.busy = false; J.error = e.message; redraw('input[name=code]'); });
   };
   CQ.actions['join-resend'] = function () { sendCode().then(function () { if (!J.error) CQ.toast('A new code is on its way'); }); };
@@ -261,6 +272,7 @@
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(J.email)) { J.error = 'Enter an email address, such as name@university.ac.uk.'; return redraw('input[name=email]'); }
     CQ.store.signInExisting({ email: J.email }).then(function (known) {
       if (known) { J = null; CQ.go('#/feed'); CQ.toast('Welcome back, ' + known.name.split(' ')[0]); return; }
+      if (!CQ.JOINING_OPEN) { J.error = 'There is no account for that address. The Grove is in pre-launch and is not taking new members yet.'; return redraw('input[name=email]'); }
       J.step = 'import'; redraw();
     });
   };
@@ -302,6 +314,7 @@
   };
 
   CQ.forms['join-details'] = function (form) {
+    if (!CQ.JOINING_OPEN) { J.step = 'closed'; return redraw(); }
     var d = CQ.readDetailsForm(form), f = form.elements, said = form.querySelector('[data-agree-error]');
     if (!d.name) { J.error = 'Enter your name.'; return redraw('input[name=name]'); }
     /* Said beside the boxes, so that nothing else typed on the page is lost. */
