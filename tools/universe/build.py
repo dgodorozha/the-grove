@@ -399,10 +399,10 @@ def embed(texts, use_model):
             from sentence_transformers import SentenceTransformer
             torch.set_num_threads(max(1, os.cpu_count() or 2))
             model = SentenceTransformer(MODEL, device='cpu')
-            model.max_seq_length = 256
+            model.max_seq_length = 128                # the title and the opening of the abstract: enough to place a paper, at half the time
             parts, step = [], 8192
             for i in range(0, len(texts), step):
-                parts.append(model.encode(texts[i:i + step], batch_size=128, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False))
+                parts.append(model.encode(texts[i:i + step], batch_size=256, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False))
                 log(f'  embedded {min(len(texts), i + step):,} of {len(texts):,}')
             return np.vstack(parts).astype(np.float32), MODEL
         except Exception as e:
