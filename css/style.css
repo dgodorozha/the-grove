@@ -1103,7 +1103,8 @@ body { letter-spacing: -0.005em; }
 .uv-cont:disabled { opacity: 0.4; }
 .uv-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 7px rgba(255, 255, 255, 0.18); }
 .uv-dot--grove { width: 8px; height: 8px; box-shadow: 0 0 0 1.5px var(--uv-sky), 0 0 0 2.7px rgba(255, 255, 255, 0.85); }
-.uv-check { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 9px; align-items: start; padding: 5px 0; cursor: pointer; }
+.uv-check { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 9px; align-items: start; padding: 5px 0; cursor: pointer; }
+.uv-check > em { padding-top: 2px; color: var(--uv-text-2); font-size: var(--t-1); font-style: normal; font-variant-numeric: tabular-nums; }
 .uv-check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: #3BC56C; }
 .uv-check b { display: block; font-weight: 400; font-size: var(--t-2); line-height: 1.3; color: var(--uv-text); }
 .uv-check small { display: block; margin-top: 2px; color: var(--uv-text-2); font-size: var(--t-1); line-height: 1.38; }

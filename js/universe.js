@@ -322,11 +322,11 @@
         '<aside class="uv__side" aria-live="polite" data-uv-side></aside>' +
       '</div>' +
       '<div data-uv-table></div>' +
-      '<p class="uv__note">Each dot is a paper, placed by the meaning of its title and abstract: a sentence embedding (all-MiniLM-L6-v2) reduced to two dimensions with UMAP, so that papers about similar things sit together. The papers are a random sample of English language papers from <a href="https://openalex.org/" target="_blank" rel="noopener">OpenAlex</a> (CC0) published since 2000, drawn from each of its 26 fields in proportion to how much the field publishes, with at least 400 from each. Continents group OpenAlex’s fields, and the names on the map stand where each continent, subfield and topic is densest. Brightness compares a paper’s citations with papers of the same type, year and subfield (OpenAlex’s normalised citation percentile), so a new paper can shine as brightly as an old one. Rising stars are papers from the last two years in the top 5% of their cohort. An outlier is a paper whose field is shared by fewer than one in ten of its nearest neighbours. Peer reviewed venues are journals and conference proceedings; preprint servers and repositories are not. Sparse regions are patches of the map with few papers that are surrounded by busier ones. The work listed on The Grove is placed among the papers whose titles share its most distinctive words, and members sit among their own work. <span data-uv-built>The map is rebuilt every week.</span></p>' +
+      '<p class="uv__note">Each dot is a paper, placed by the meaning of its title and abstract: <span data-uv-method>a sentence embedding (all-MiniLM-L6-v2) reduced to two dimensions with UMAP</span>, so that papers about similar things sit together. The papers are a random sample of English language papers from <a href="https://openalex.org/" target="_blank" rel="noopener">OpenAlex</a> (CC0) published since 2000, drawn from each of its 26 fields in proportion to how much the field publishes, with at least <span data-uv-floor>400</span> from each. Continents group OpenAlex’s fields, and the names on the map stand where each continent, subfield and topic is densest. Brightness compares a paper’s citations with papers of the same type, year and subfield (OpenAlex’s normalised citation percentile), so a new paper can shine as brightly as an old one. Rising stars are papers from the last two years in the top 5% of their cohort. An outlier is a paper whose field is shared by fewer than one in ten of its nearest neighbours. Peer reviewed venues are journals and conference proceedings; preprint servers and repositories are not. Sparse regions are patches of the map with few papers that are surrounded by busier ones. The work listed on The Grove is placed among the papers whose titles share its most distinctive words, and members sit among their own work. <span data-uv-built>The map is rebuilt every week.</span></p>' +
     '</section>';
   }
   function check(key, label, help) {
-    return '<label class="uv-check"><input type="checkbox" data-uv-filter="' + key + '"' + (S[key] ? ' checked' : '') + '><span><b>' + label + '</b><small>' + help + '</small></span></label>';
+    return '<label class="uv-check"><input type="checkbox" data-uv-filter="' + key + '"' + (S[key] ? ' checked' : '') + '><span><b>' + label + '</b><small>' + help + '</small></span><em data-uv-count="' + key + '"></em></label>';
   }
 
   /* When the map cannot be loaded: say why, and draw The Grove's own graph in its place. */
@@ -725,24 +725,29 @@
       near.forEach(function (i) { var s = u.sub[i]; if (s !== NONE16) count[s] = (count[s] || 0) + 1; });
       return Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).slice(0, 2).map(Number);
     }
+    /* A sparse region is filled as one soft shape (a circle round each of its cells, filled together) and outlined
+       with a dashed line that follows its edge (marching squares over its cells). */
+    var MS = [[], [[3, 2]], [[2, 1]], [[3, 1]], [[0, 1]], [[3, 0], [2, 1]], [[0, 2]], [[3, 0]], [[3, 0]], [[0, 2]], [[0, 3], [1, 2]], [[0, 1]], [[3, 1]], [[2, 1]], [[3, 2]], []];
     function drawGaps() {
       var gp = gaps; if (!gp.list.length) return;
-      var cs = gp.cs * view.k;
-      ctx.fillStyle = 'rgba(214, 255, 228, 0.07)';
+      var cs = gp.cs, r = cs * view.k * 0.72, inGap = function (x, y) { return x >= 0 && y >= 0 && x < gp.gw && y < gp.gh && gp.label[y * gp.gw + x] >= 0 ? 1 : 0; };
+      ctx.fillStyle = 'rgba(214, 255, 228, 0.075)';
+      ctx.beginPath();
       for (var c = 0; c < gp.label.length; c++) {
         if (gp.label[c] < 0) continue;
-        var x = c % gp.gw, y = (c - x) / gp.gw;
-        ctx.fillRect(sx(x * gp.cs), sy(y * gp.cs), cs + 0.5, cs + 0.5);
+        var x = c % gp.gw, y = (c - x) / gp.gw, X = sx((x + 0.5) * cs), Y = sy((y + 0.5) * cs);
+        ctx.moveTo(X + r, Y); ctx.arc(X, Y, r, 0, 6.2832);
       }
-      ctx.setLineDash([3, 4]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(214, 255, 228, 0.55)';
+      ctx.fill();
+      ctx.setLineDash([3, 4]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(214, 255, 228, 0.6)';
       ctx.beginPath();
-      for (var c2 = 0; c2 < gp.label.length; c2++) {
-        if (gp.label[c2] < 0) continue;
-        var x2 = c2 % gp.gw, y2 = (c2 - x2) / gp.gw, X = sx(x2 * gp.cs), Y = sy(y2 * gp.cs);
-        if (x2 === 0 || gp.label[c2 - 1] < 0) { ctx.moveTo(X, Y); ctx.lineTo(X, Y + cs); }
-        if (x2 === gp.gw - 1 || gp.label[c2 + 1] < 0) { ctx.moveTo(X + cs, Y); ctx.lineTo(X + cs, Y + cs); }
-        if (y2 === 0 || gp.label[c2 - gp.gw] < 0) { ctx.moveTo(X, Y); ctx.lineTo(X + cs, Y); }
-        if (y2 === gp.gh - 1 || gp.label[c2 + gp.gw] < 0) { ctx.moveTo(X, Y + cs); ctx.lineTo(X + cs, Y + cs); }
+      var edge = function (x, y, e) {   /* the middle of a side of the square whose top left corner is cell (x, y) */
+        var px = e === 0 ? x + 1 : e === 1 ? x + 1.5 : e === 2 ? x + 1 : x + 0.5, py = e === 0 ? y + 0.5 : e === 1 ? y + 1 : e === 2 ? y + 1.5 : y + 1;
+        return [sx(px * cs), sy(py * cs)];
+      };
+      for (var yy = -1; yy < gp.gh; yy++) for (var xx = -1; xx < gp.gw; xx++) {
+        var k = inGap(xx, yy) * 8 + inGap(xx + 1, yy) * 4 + inGap(xx + 1, yy + 1) * 2 + inGap(xx, yy + 1);
+        MS[k].forEach(function (seg) { var a = edge(xx, yy, seg[0]), b = edge(xx, yy, seg[1]); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); });
       }
       ctx.stroke(); ctx.setLineDash([]);
     }
@@ -996,14 +1001,21 @@
       }).join('');
       var help = box.querySelector('[data-uv-rising-help]');
       if (help) help.textContent = 'Papers from ' + u.risingFrom + ' and ' + u.built + ' in the top 5% of their cohort';
+      var counts = { peer: meta.stats && meta.stats.peer, rising: topRisers().length, outliers: meta.stats && meta.stats.outliers };
+      Object.keys(counts).forEach(function (k2) { var el = box.querySelector('[data-uv-count="' + k2 + '"]'); if (el && counts[k2] !== undefined) el.textContent = num(counts[k2]); });
+      var method = box.querySelector('[data-uv-method]');
+      if (method && meta.model === 'tfidf-svd') method.textContent = 'the words they share (TF-IDF, reduced with SVD) brought down to two dimensions with UMAP';
+      if (method && meta.model === 'synthetic') method.textContent = 'made up places, for working on the page';
+      var floor = box.querySelector('[data-uv-floor]'); if (floor && meta.min_per_field) floor.textContent = num(meta.min_per_field);
       var built = box.querySelector('[data-uv-built]');
       if (built && meta.built) built.textContent = 'The map is rebuilt every week; this one was made on ' + CQ.dateRange(meta.built.slice(0, 10)) + '.';
       /* Organisations: The Grove's universities first, where the map has them, then the rest by size. */
-      var ours = {}, rows = meta.orgs || [];
+      var ours = {}, rows = meta.orgs || [], byRor = {}, byName = {};
+      rows.forEach(function (r, k) { if (r[1]) byRor[String(r[1]).toLowerCase()] = k; byName[fold(r[0])] = k; });
       if (g) g.nodes.forEach(function (n) {
         var inst = n.inst; if (!inst) return;
-        var ror = String(inst.ror || '').replace(/\/+$/, '').split('/').pop().toLowerCase(), nm = fold(inst.name);
-        rows.forEach(function (r, k) { if ((ror && r[1] && r[1].toLowerCase() === ror) || fold(r[0]) === nm) ours[k] = 1; });
+        var ror = String(inst.ror || '').replace(/\/+$/, '').split('/').pop().toLowerCase(), k = ror && byRor[ror] !== undefined ? byRor[ror] : byName[fold(inst.name)];
+        if (k !== undefined) ours[k] = 1;
       });
       var first = Object.keys(ours).map(Number), rest = [];
       for (var k = 0; k < rows.length && rest.length < 2500; k++) if (!ours[k]) rest.push(k);
@@ -1218,10 +1230,9 @@
         g.nodes.forEach(function (n) { if (!groveShown(n)) return; var s = spotOf(n), dx = sx(s.x) - px, dy = sy(s.y) - py, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = n; } });
         if (best) return { t: 'grove', i: best.i };
       }
-      var wx = (px - view.x) / view.k, wy = (py - view.y) / view.k, r = (W < 560 ? 12 : 8) / view.k;
+      var wx = (px - view.x) / view.k, wy = (py - view.y) / view.k, q = gapAt(wx, wy), r = (q >= 0 ? 4 : W < 560 ? 12 : 8) / view.k;
       var i = nearest(u, wx, wy, r, ok);
       if (i >= 0) return { t: 'paper', i: i };
-      var q = gapAt(wx, wy);
       if (q >= 0) return { t: 'gap', i: q };
       return null;
     }
@@ -1266,9 +1277,10 @@
       var g0 = gesture; gesture = null; stage.classList.remove('is-dragging');
       if (e.type === 'pointercancel' || g0.moved) return;
       var p = at(e), h = hit(p.x, p.y);
-      if (!h) return choose(null);
+      if (!h) { hover = null; return choose(null); }
       if (h.t === 'label') return choose({ t: 'group', kind: h.kind, i: h.i }, true);
       choose(h, false);
+      if (e.pointerType !== 'mouse') showTip(h, p.x, p.y);   /* no hover on a touch screen: the tap says what it found */
     }
     ovc.addEventListener('pointerup', end);
     ovc.addEventListener('pointercancel', end);
