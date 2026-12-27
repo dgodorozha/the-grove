@@ -1,0 +1,77 @@
+# The research universe in Analytics (js/universe.js draws it). Every Monday, whenever the build changes, and when
+# started by hand, this draws a fresh sample of papers from OpenAlex, places them, and publishes the map on the
+# universe-data branch, which keeps only the latest map. tools/universe/build.py says how.
+name: Research universe
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      size:
+        description: 'How many papers to sample (empty for the usual number)'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths: ['tools/universe/**', '.github/workflows/universe.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: universe
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Last week's map
+        shell: bash
+        run: |
+          mkdir -p prev out
+          if git fetch -q --depth=1 origin universe-data 2>/dev/null; then git archive FETCH_HEAD | tar -x -C prev; fi
+          ls prev
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/universe/requirements.txt
+
+      - name: Install
+        shell: bash
+        run: |
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -q -r tools/universe/requirements.txt
+
+      - name: Build
+        shell: bash
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_KEY }}
+          UNIVERSE_SIZE: ${{ inputs.size }}
+          TOKENIZERS_PARALLELISM: 'false'
+        run: python tools/universe/build.py --out out --prev prev 2>&1 | tee out/log.txt
+
+      - name: Keep last week's map
+        if: failure()
+        shell: bash
+        run: python tools/universe/build.py --out out --prev prev --record-failure
+
+      - name: Publish
+        if: always()
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          [ -f manifest.json ] || { echo 'Nothing to publish'; exit 0; }
+          git init -q -b universe-data
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "Research universe, $(date -u +%Y-%m-%d)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" universe-data
+          echo "Published $(du -sh . | cut -f1)"

@@ -185,6 +185,16 @@ Everyone shows up to five headlines from each day, one from each publisher befor
 - **A publisher that asks to be left out.** The note under News tells publishers to write to thegrovesocialnetwork@gmail.com or to ask in an issue on the repository (`https://github.com/dgodorozha/the-grove/issues`). Switch the feed off and delete its headlines as above, then answer them.
 - **When a feed changes.** If a newsroom moves its feed, its row says "Could not be read" and why, and the headlines it had stay until newer ones from the other feeds leave them more than 30 days behind. Put the new address in `config`.
 
+## The research universe in Analytics
+
+Analytics opens on a map of research in every field: a random sample of English language papers from OpenAlex, placed by the meaning of their titles and abstracts, with the work listed on The Grove among them. `js/universe.js` draws it and `tools/universe/build.py` makes it.
+
+- **How it is made.** A GitHub Actions workflow (`.github/workflows/universe.yml`) runs the build every Monday at 04:23 UTC, whenever the build's own files change, and whenever it is started by hand. It takes about three quarters of an hour and publishes the map on the branch `universe-data`, which the site reads from `raw.githubusercontent.com`. The branch holds only the latest map, so the repository does not grow week by week.
+- **A key for OpenAlex.** Since February 2026 OpenAlex wants a free key for work of this size. Without one, the build asks for about 90,000 papers, within the tenth of the allowance that OpenAlex gives without a key, and it may get fewer if others have used that allowance from the same machine. With a key it takes about 150,000. To give it one: make a free account at openalex.org and copy the key from openalex.org/settings/api, then in the repository on GitHub open Settings, Secrets and variables, Actions, and add a repository secret named `OPENALEX_KEY` with the key as its value. The same key can serve the `sources` function.
+- **Running it now.** On GitHub open Actions, choose Research universe and press Run workflow. A smaller size can be given there for a trial.
+- **When a build fails.** The last good map stays up. `manifest.json` on the `universe-data` branch says that the latest build failed, and `log.txt` beside it says why.
+- **Working on the page offline.** `python3 tools/universe/build.py --out uv --synthetic 40000` writes a made up map in the same format. In a local copy of the site, add `universeData: 'uv/'` to the settings in `js/config.js` to draw it, and leave the published `js/config.js` as it is.
+
 ## Signing in with ORCID (optional)
 
 This part is written from the documentation of Supabase and ORCID. Everything on The Grove's side is tested, but the visit to orcid.org itself could not be tried without your credentials, so try it once before telling anyone.

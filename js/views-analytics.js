@@ -1,5 +1,6 @@
-/* Analytics: the knowledge graph of what is listed on The Grove (js/knowledge.js), figures for a member's own work,
-   and figures for The Grove as a whole. Every number is counted from what is on The Grove by CQ.store.analytics; the
+/* Analytics: the research universe, with the work listed on The Grove among papers from every field (js/universe.js,
+   or the knowledge graph in js/knowledge.js when the map cannot be loaded), figures for a member's own work, and
+   figures for The Grove as a whole. Every number is counted from what is on The Grove by CQ.store.analytics; the
    charts are drawn here in plain HTML. */
 (function () {
   'use strict';
@@ -86,12 +87,12 @@
     return out;
   }
 
-  /* The sections: the knowledge graph first, and what Analytics opens on. */
+  /* The sections: the research universe first, and what Analytics opens on. */
   CQ.views.analytics = {
     nav: 'analytics',
     render: function (p) {
       var me = CQ.me, scope = p.scope === 'network' ? 'network' : p.scope === 'work' ? (me ? 'me' : 'network') : 'graph';
-      var nav = '<a href="#/analytics" aria-current="' + (scope === 'graph') + '">Knowledge graph</a>' +
+      var nav = '<a href="#/analytics" aria-current="' + (scope === 'graph') + '">Research universe</a>' +
         (me ? '<a href="#/analytics/work" aria-current="' + (scope === 'me') + '">Your work</a>' : '<button type="button" data-act="sign-in">Your work</button>') +
         '<a href="#/analytics/network" aria-current="' + (scope === 'network') + '">The network</a>';
       function page(sub, body) {
@@ -101,8 +102,8 @@
       }
       if (scope === 'graph') {
         return CQ.store.knowledge().then(function (data) {
-          var g = CQ.kg.build(data);   /* laid out when it is shown, to the shape of its panel */
-          return page('How the work listed on The Grove connects', '<div class="lib__list">' + CQ.kg.html(g) + '</div>');
+          var g = CQ.kg.build(data);   /* The Grove's own graph: placed on the map, or drawn by itself if the map cannot be loaded */
+          return page('Where the work listed on The Grove sits in research as a whole', '<div class="lib__list">' + CQ.uv.html(g) + '</div>');
         });
       }
       return CQ.store.analytics(scope).then(function (a) {
@@ -110,7 +111,7 @@
           '<div class="lib__list">' + (scope === 'me' ? mine(a) : network(a)) + '</div>');
       });
     },
-    mount: function (root) { if (root.querySelector('[data-kg]')) CQ.kg.mount(root); }
+    mount: function (root) { if (root.querySelector('[data-uv]')) CQ.uv.mount(root); else if (root.querySelector('[data-kg]')) CQ.kg.mount(root); }
   };
 
   /* One tooltip for the columns: the value first, then the year. Shown on hover and on keyboard focus. */

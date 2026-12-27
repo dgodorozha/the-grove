@@ -1,6 +1,10 @@
-/* The knowledge graph in Analytics: every paper, preprint and dataset listed on The Grove, joined to the people,
-   topics, venues and institutions that connect them. CQ.store.knowledge gives what it is drawn from; build turns that
-   into points and lines, place lays them out, and mount draws them and answers the pointer and the keyboard.
+/* The knowledge graph: every paper, preprint and dataset listed on The Grove, joined to the people, topics, venues and
+   institutions that connect them. CQ.store.knowledge gives what it is drawn from; build turns that into points and
+   lines, place lays them out, and mount draws them and answers the pointer and the keyboard.
+
+   Analytics now opens on the research universe (js/universe.js), which puts the same outputs and members on a map of
+   research in every field and uses build, kindLine and the order of the links from here. This graph is drawn in its
+   place when the map cannot be loaded.
 
    What is drawn, and why:
    - Every output is a point: a paper on a member's profile or shared in a post, a preprint from arXiv, a dataset
@@ -169,7 +173,7 @@
       if (!o.rel.some(function (r) { return r.to === 'm:' + s.author_id; })) relate(o, 'm:' + s.author_id, 'Shared by', 'Shared');
     });
     (src.preprints || []).forEach(function (p) {
-      var c = category(p.category, p.subject), o = output('preprint', p.id, p.title, { posted: p.posted || '', url: p.url || '', code: p.category || '', subject: c.subject || p.subject || '', topicName: c.name },
+      var c = category(p.category, p.subject), o = output('preprint', p.id, p.title, { posted: p.posted || '', url: p.url || '', code: p.category || '', subject: c.subject || p.subject || '', topicName: c.name, summary: String(p.summary || '').slice(0, 600) },
         sameAs(p.title, String(p.posted || '').slice(0, 4), ''));
       if (o.kind === 'paper') { o.alsoPreprint = p.url || true; o.code = p.category; o.subject = c.subject || p.subject; o.topicName = c.name; }
       authorsOf(o, p.authors, true);
@@ -867,5 +871,5 @@
     CQ.kg.view = function () { return { k: view.k, x: view.x, y: view.y, w: W, h: H, sel: keep.sel }; };   /* for the tests */
   }
 
-  CQ.kg = { build: build, place: place, html: html, mount: mount, names: namesIn, keys: keysOf, category: category };
+  CQ.kg = { build: build, place: place, html: html, mount: mount, names: namesIn, keys: keysOf, category: category, kindLine: kindLine, swatch: swatch, order: ORDER };
 })();

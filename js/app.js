@@ -96,7 +96,7 @@
   function closeMenu() { var m = document.querySelector('.menu[open]'); if (m) m.removeAttribute('open'); }
   CQ.actions['preview-info'] = function () {
     CQ.modal('The Grove is in preview', '<p class="muted" style="margin-bottom:10px">Profiles, groups, labs, data and opportunities marked Sample are examples that show how the network looks. Anything you add is kept in this browser for now and goes nowhere else.</p>' +
-      '<p class="muted">Profile lookups go to OpenAlex, and institution lookups go to the Research Organization Registry.</p>' +
+      '<p class="muted">Profile and paper lookups go to OpenAlex, and institution lookups go to the Research Organization Registry.</p>' +
       '<div class="formactions"><button class="btn" type="button" data-act="modal-close">Carry on</button><button class="btn btn--line" type="button" data-act="start-again">Start again</button></div>');
   };
   /* What needs an account. Everything else can be read by anyone. */
