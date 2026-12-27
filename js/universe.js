@@ -189,22 +189,33 @@
   /* Each output is placed among the papers whose titles share its most distinctive words (a word shared by fewer
      papers counts for more), at the densest spot among the closest of them; each member among their own work. */
   var placed = {};
-  function index() {
-    if (U.index) return U.index;
-    var t = U.text.titles, n = t.length, map = new Map(), lens = new Uint8Array(n), total = 0;
-    for (var i = 0; i < n; i++) {
-      var w = tokens(t[i]), seen = {}, c = 0;
-      for (var j = 0; j < w.length; j++) {
-        if (seen[w[j]]) continue;
-        seen[w[j]] = 1; c++;
-        var list = map.get(w[j]); if (!list) map.set(w[j], list = []);
-        list.push(i);
-      }
-      lens[i] = Math.min(255, c); total += c;
-    }
-    U.index = { map: map, lens: lens, avg: total / Math.max(1, n), score: new Float32Array(n) };
-    return U.index;
+  /* The index of title words is built a slice at a time, so that the page stays responsive while it is made. */
+  var indexing = null;
+  function buildIndex() {
+    if (U.index) return Promise.resolve(U.index);
+    if (indexing) return indexing;
+    indexing = new Promise(function (resolve) {
+      var t = U.text.titles, n = t.length, map = new Map(), lens = new Uint8Array(n), total = 0, i = 0;
+      (function slice() {
+        var stop = Math.min(n, i + 12000);
+        for (; i < stop; i++) {
+          var w = tokens(t[i]), seen = {}, c = 0;
+          for (var j = 0; j < w.length; j++) {
+            if (seen[w[j]]) continue;
+            seen[w[j]] = 1; c++;
+            var list = map.get(w[j]); if (!list) map.set(w[j], list = []);
+            list.push(i);
+          }
+          lens[i] = Math.min(255, c); total += c;
+        }
+        if (i < n) return setTimeout(slice, 0);
+        U.index = { map: map, lens: lens, avg: total / Math.max(1, n), score: new Float32Array(n) };
+        resolve(U.index);
+      })();
+    });
+    return indexing;
   }
+  function index() { return U.index; }
   function similar(text, k) {
     var ix = index(), n = U.n, sc = ix.score, touched = [], seen = {};
     tokens(text).forEach(function (w) {
@@ -244,7 +255,7 @@
     return jitter(o.key, spot);
   }
   function placeGrove() {
-    if (!g || !U || !U.text) return;
+    if (!g || !U || !U.text || !U.index) return;
     g.nodes.forEach(function (n) {
       if (!n.out || placed[n.key] !== undefined) return;
       placed[n.key] = placeOutput(n.out);
@@ -834,7 +845,7 @@
       var mine = CQ.me && g && g.byKey['m:' + CQ.me.id];
       if (g && u.text) {
         var count = { paper: 0, preprint: 0, dataset: 0, person: 0 }, missing = 0;
-        g.nodes.forEach(function (n) { if (!n.out && !(n.kind === 'person' && n.member)) return; if (spotOf(n)) count[layerOf(n)]++; else if (n.out) missing++; });
+        g.nodes.forEach(function (n) { if (!n.out && !(n.kind === 'person' && n.member)) return; if (spotOf(n)) count[layerOf(n)]++; else if (n.out && placed[n.key] === null) missing++; });
         var said = LAYERS.filter(function (l) { return count[l[0]]; }).map(function (l) { return plural(count[l[0]], l[1].toLowerCase().replace(/s$/, ''), l[1].toLowerCase()); });
         out += '<p class="uv-side__help">' + (said.length ? 'On the map from The Grove: ' + esc(said.join(', ')) + '.' : 'Nothing from The Grove is on the map yet.') +
           (missing ? ' ' + esc(plural(missing, 'piece of work has', 'pieces of work have')) + ' no close match among these papers, and ' + (missing === 1 ? 'is' : 'are') + ' listed in the table below.' : '') + '</p>';
@@ -984,7 +995,7 @@
       if (o && o.unshown && o.unshown.length) lists += list(o.kind === 'dataset' ? 'Also named' : 'Also by', ['<span class="uv-names">' + esc(o.unshown.join(', ') + (o.more ? ' and others' : '')) + '</span>']);
       var p = spotOf(n), where = '';
       if (p && p.near && p.near.length && u.text) where = list('Papers most like it on the map', p.near.slice(0, 6).map(function (j) { return '<span class="uv-row">' + swatch(u.cont[j]) + pickPaper(j) + '</span>'; }));
-      else if (!p && u.text) where = '<p class="uv-side__help">Not on the map: none of its sampled papers share enough of its words to place it.</p>';
+      else if (!p && placed[n.key] === null) where = '<p class="uv-side__help">Not on the map: too few of the papers on it share enough of its words to place it.</p>';
       return '<p class="uv-side__kind">' + groveSwatch(n) + esc(kg.kindLine ? kg.kindLine(n) : 'On The Grove') + '</p><h3 class="uv-side__title">' + title + '</h3>' +
         (facts.length ? '<p class="uv-side__facts">' + facts.filter(Boolean).join('<br>') + '</p>' : '') +
         '<dl class="uv-side__links">' + lists + where + '</dl>' + clearButton();
@@ -1027,12 +1038,12 @@
     }
     function layersChrome() {
       var el = box.querySelector('[data-uv-layers]'), count = { paper: 0, preprint: 0, dataset: 0, person: 0 }, missing = 0;
-      if (g) g.nodes.forEach(function (n) { if (!n.out && !(n.kind === 'person' && n.member)) return; if (spotOf(n)) count[layerOf(n)]++; else if (n.out && u.text) missing++; });
+      if (g) g.nodes.forEach(function (n) { if (!n.out && !(n.kind === 'person' && n.member)) return; if (spotOf(n)) count[layerOf(n)]++; else if (n.out && placed[n.key] === null) missing++; });
       el.innerHTML = LAYERS.map(function (l) {
         return '<button type="button" class="uv-chip" data-uv-layer="' + l[0] + '" aria-pressed="' + !S.hidden[l[0]] + '"><i class="uv-dot uv-dot--grove" style="background:' + GROVE[l[0]] + '" aria-hidden="true"></i><span>' + l[1] + '</span><small>' + num(count[l[0]]) + '</small></button>';
       }).join('');
       var note = box.querySelector('[data-uv-grove-note]');
-      if (note) note.textContent = !u.text ? 'Placing the work listed on The Grove' : missing ? plural(missing, 'piece of work is', 'pieces of work are') + ' not on the map, having no close match among these papers.' : 'Each is placed among the papers it is most like.';
+      if (note) note.textContent = !u.index && g && g.outputs ? 'Placing the work listed on The Grove' : missing ? plural(missing, 'piece of work is', 'pieces of work are') + ' not on the map, having no close match among these papers.' : 'Each is placed among the papers it is most like.';
     }
     function orgNote() {
       var note = box.querySelector('[data-uv-org-note]'), row = (meta.orgs || [])[S.org];
@@ -1056,7 +1067,7 @@
       var grove = '';
       if (g && u.text) {
         var items = g.nodes.filter(function (n) { return n.out; }).map(function (n) {
-          var p = spotOf(n), where = 'Not on the map';
+          var p = spotOf(n), where = placed[n.key] === null ? 'Not on the map' : 'Being placed';
           if (p) { var near = around(u, p.x, p.y, 1, okDim)[0]; if (near !== undefined && meta.topics[u.topic[near]]) where = meta.topics[u.topic[near]][0] + ', ' + (meta.subfields[u.sub[near]] ? meta.subfields[u.sub[near]][0] : ''); }
           return '<tr><th scope="row">' + esc(clip(n.label, 100)) + '</th><td>' + esc(CQ.kg.kindLine ? CQ.kg.kindLine(n) : n.kind) + '</td><td>' + esc(where) + '</td></tr>';
         }).join('');
@@ -1337,13 +1348,17 @@
        Grove's work can be placed. */
     loadText().then(function () {
       if (!document.body.contains(box)) return;
-      setTimeout(function () {
+      chrome();
+      side.innerHTML = sideHTML(S.sel);
+      if (S.sel && S.sel.t === 'paper') details(S.sel.i);
+      later();
+      (g && g.outputs ? buildIndex() : Promise.resolve()).then(function () {
+        if (!document.body.contains(box)) return;
         placeGrove();
         chrome();
-        side.innerHTML = sideHTML(S.sel);
-        if (S.sel && S.sel.t === 'paper') details(S.sel.i);
+        if (!S.sel || S.sel.t === 'grove') side.innerHTML = sideHTML(S.sel);
         later();
-      }, 30);
+      });
     }).catch(function () {
       var note = box.querySelector('[data-uv-grove-note]'); if (note) note.textContent = 'The titles could not be loaded, so The Grove’s work cannot be placed for now.';
     });

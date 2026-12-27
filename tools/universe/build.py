@@ -474,12 +474,21 @@ def orient(y, cont, prev):
 
 
 def normalise(y):
-    lo, hi = np.percentile(y, 0.15, axis=0), np.percentile(y, 99.85, axis=0)
-    span = hi - lo
-    pad = span * 0.03
+    """Into a frame whose longer side is 1000. The few papers far out are drawn in towards the edge, smoothly, so
+    that they neither stretch the map nor pile up along its border."""
+    lo, hi = np.percentile(y, 0.3, axis=0), np.percentile(y, 99.7, axis=0)
+    pad = (hi - lo) * 0.04
+    out = y.copy()
+    for a in range(2):
+        v = out[:, a]
+        over, under = v > hi[a], v < lo[a]
+        d = (v[over] - hi[a]) / pad[a]
+        v[over] = hi[a] + pad[a] * d / (1 + d)
+        d = (lo[a] - v[under]) / pad[a]
+        v[under] = lo[a] - pad[a] * d / (1 + d)
     lo, hi = lo - pad, hi + pad
     scale = 1000.0 / max(hi - lo)
-    out = (np.clip(y, lo, hi) - lo) * scale
+    out = (out - lo) * scale
     return out, float((hi - lo)[0] * scale), float((hi - lo)[1] * scale)
 
 
@@ -749,8 +758,9 @@ def main():
             size = min(size, 90000)                 # a tenth of the daily budget: about 1,000 pages of 100
         works, totals, alloc = fetch(size, rate=20 if KEY else 8)
         keyless = not KEY
-        if len(works) < 20000:
-            raise SystemExit(f'Only {len(works):,} papers could be fetched; the map needs at least 20,000. Last week\'s map is kept.')
+        need = max(20000, int(0.6 * (prev or {}).get('n', 0)))   # a much smaller map than last week's is not put in its place
+        if len(works) < need:
+            raise SystemExit(f'Only {len(works):,} papers could be fetched; this build needs at least {need:,}. Last week\'s map is kept.')
     write(a.out, works, totals, alloc, prev, use_model=not (a.no_model or a.synthetic), keyless=keyless)
 
 
