@@ -374,8 +374,8 @@
     '  float b = a_pct > 0.999 ? 0.3 : a_pct;',
     '  float fresh = a_year >= u_new ? 1.0 : 0.0;',
     '  float lit = a_vis > 0.99 ? u_focus : 0.0;',   /* with an organisation or a place chosen, its papers stand out */
-    '  gl_PointSize = u_size * (0.7 + 1.15 * b * b) * (1.0 + 0.9 * fresh) * (1.0 + 0.8 * lit);',
-    '  float a = min(1.0, (0.32 + 0.68 * b) * u_gain * a_vis * (1.0 + 0.8 * fresh) * (1.0 + 0.7 * lit));',
+    '  gl_PointSize = u_size * (0.7 + 1.15 * b * b) * (1.0 + 0.9 * fresh) * (1.0 + 0.45 * lit);',
+    '  float a = min(1.0, (0.32 + 0.68 * b) * u_gain * a_vis * (1.0 + 0.8 * fresh) * (1.0 + 0.5 * lit));',
     '  vec3 c = mix(u_pal[int(a_col + 0.5)], vec3(1.0), 0.55 * b * b * b * b + 0.35 * fresh);',
     '  v_col = vec4(c * a, a);',
     '}'].join('\n');
@@ -522,7 +522,7 @@
       var z = view.k / kfit;
       gl.uniform2f(G.un.u_scale, u.ew * view.k * 2 / W, -u.eh * view.k * 2 / H);
       gl.uniform2f(G.un.u_shift, view.x * 2 / W - 1, 1 - view.y * 2 / H);
-      gl.uniform1f(G.un.u_size, Math.max(1.6, Math.min(12, 2.6 * Math.pow(z, 0.5))) * dpr);
+      gl.uniform1f(G.un.u_size, Math.max(1.6, Math.min(8, 2.6 * Math.pow(z, 0.38))) * dpr);
       gl.uniform1f(G.un.u_focus, S.orgSet || S.group ? 1 : 0);
       gl.uniform1f(G.un.u_gain, gain(z));
       gl.uniform1f(G.un.u_year, S.year === Infinity ? 1e5 : S.year);
