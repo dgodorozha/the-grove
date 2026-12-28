@@ -78,7 +78,7 @@ The site appears at `https://YOUR-ACCOUNT.github.io/the-grove/` a few minutes la
 | `js/views-talk.js` | Communities, messages, Nearby |
 | `js/views-library.js` | Opportunities and its sections, and Resources |
 | `js/views-analytics.js` | Analytics and its charts |
-| `js/universe.js` | The research universe in Analytics: loads the map of papers from every field, draws it with WebGL, and places the work listed on The Grove on it |
+| `js/universe.js` | The research universe in Analytics: loads the map of papers from every field, draws it in three dimensions with WebGL so that it can be turned, and places the work listed on The Grove on it |
 | `js/knowledge.js` | The knowledge graph: joins what is listed on The Grove. The universe places what it joins, and the graph is drawn by itself when the map cannot be loaded |
 | `tools/universe/build.py` | Makes the research universe from OpenAlex every week, run by `.github/workflows/universe.yml`, which publishes it on the `universe-data` branch. It can also write a made up map for working offline |
 | `js/app.js` | Routing, the frame around every page, and what needs an account |
