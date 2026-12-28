@@ -69,9 +69,15 @@
   /* Loading ----------------------------------------------------------------------------------------- */
   var U = null, loading = null, textLoading = null, orgsLoading = null;
   function fail(message, notReady) { var e = new Error(message); e.notReady = !!notReady; return e; }
+  /* A refusal from GitHub, which holds the map, in words. It limits how often one address may download from it, and
+     many people can share an address (a university network, or iCloud Private Relay in Safari). */
+  function refused(status) {
+    return fail(status === 429 ? 'GitHub, which holds the map, is turning away requests from this address for now (429: too many requests). Addresses are often shared, on a university network or with iCloud Private Relay in Safari, so it may work later or on another connection.' :
+      'GitHub, which holds the map, could not send it (' + status + ').');
+  }
   function gunzip(url, tick) {
     return fetch(url).then(function (r) {
-      if (!r.ok) throw fail('The map could not be loaded (' + r.status + ').');
+      if (!r.ok) throw refused(r.status);
       if (typeof DecompressionStream === 'undefined') throw fail('This browser cannot open the map, because it cannot unpack compressed files. Updating the browser, or the phone’s system, should let it.');
       var body = r.body;
       if (tick && typeof TransformStream !== 'undefined') body = body.pipeThrough(new TransformStream({ transform: function (c, ctl) { tick(c.byteLength); ctl.enqueue(c); } }));
@@ -87,7 +93,7 @@
          Asking the browser not to use its cache instead makes Safari add a Cache-Control header, which turns the request
          into one that GitHub refuses from another site. */
       loading = fetch(DATA + 'manifest.json?t=' + Math.floor(Date.now() / 600000)).then(function (r) {
-        if (!r.ok) throw fail('The map has not been published yet.', true);
+        if (!r.ok) throw r.status === 404 ? fail('The map has not been published yet.', true) : refused(r.status);
         return r.json();
       }).then(function (man) {
         if (!man.files || !man.files.meta || !man.files.points) throw fail('The map has not been built yet.', true);
@@ -350,8 +356,8 @@
   /* When the map cannot be loaded: say why, and draw The Grove's own graph in its place. */
   function fallback(box, root, e) {
     var why = e && e.notReady ? 'The universe map is not ready yet. It is built every week from OpenAlex, and the first build is on its way.' :
-      e && e.name === 'TypeError' ? 'The universe map could not be fetched (the browser said: ' + e.message + ').' : (e && e.message ? e.message : 'The universe map could not be loaded.');
-    var head = '<div class="uv-fallback"><p><b>' + esc(why) + '</b> Until it is, here is how the work listed on The Grove connects.</p></div>';
+      e && e.name === 'TypeError' ? 'The universe map could not be fetched from GitHub, which holds it (the browser said: ' + e.message + ').' : (e && e.message ? e.message : 'The universe map could not be loaded.');
+    var head = '<div class="uv-fallback"><p><b>' + esc(why) + '</b> In the meantime, here is how the work listed on The Grove connects.</p></div>';
     box.outerHTML = head + CQ.kg.html(g);
     if (root.querySelector('[data-kg]')) CQ.kg.mount(root);
   }
