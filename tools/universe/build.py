@@ -7,13 +7,14 @@ What it does:
   1. Draws a random sample of English language papers from OpenAlex (CC0), published since 2000, across all 26 of its
      fields, each field in proportion to how much it publishes (with a floor, so that small fields still show).
   2. Places each paper by the meaning of its title and abstract: a sentence embedding (all-MiniLM-L6-v2), reduced to
-     two dimensions with UMAP. Papers about similar things land near each other.
+     three dimensions with UMAP, so that the map can be turned. Papers about similar things land near each other.
+     Embeddings are kept between builds (--cache), so each week only the papers new to the sample are embedded.
   3. Names the places: the density peak of each continent (a group of OpenAlex fields), subfield and topic.
   4. Marks each paper: in a peer reviewed venue, on a preprint server or repository, retracted, open access, and
      an outlier (when fewer than one in ten of its nearest neighbours share its field).
   5. Writes manifest.json, meta.json.gz, points.bin.gz, text.json.gz and orgs.bin.gz, the formats js/universe.js reads.
 
-    python tools/universe/build.py --out out [--prev prev] [--size 150000]
+    python tools/universe/build.py --out out [--prev prev] [--cache cache] [--size 150000]
     python tools/universe/build.py --out out --synthetic 20000          made up papers, to work on the page offline
     python tools/universe/build.py --out out --prev prev --record-failure   after a failed run: keep the last map
 
@@ -352,28 +353,28 @@ def synthetic(n):
     centre = {}
     for c in range(k):                               # continents round a rough ellipse, as a map of research tends to be
         a = 2 * math.pi * c / k + rng.uniform(-0.2, 0.2)
-        centre[c] = (11 * math.cos(a) + rng.uniform(-1.5, 1.5), 7 * math.sin(a) + rng.uniform(-1.5, 1.5))
+        centre[c] = (11 * math.cos(a) + rng.uniform(-1.5, 1.5), 7 * math.sin(a) + rng.uniform(-1.5, 1.5), rng.uniform(-5, 5))
     topics = []
     for f in FIELD_NAMES:
         c = CONTINENT_OF[f]
         real = WORDS[CONTINENTS[c][0]].split()
-        fx, fy = centre[c][0] + rng.gauss(0, 1.4), centre[c][1] + rng.gauss(0, 1.4)
+        fx, fy, fz = centre[c][0] + rng.gauss(0, 1.4), centre[c][1] + rng.gauss(0, 1.4), centre[c][2] + rng.gauss(0, 1.4)
         for s in range(5):
             sid = f * 100 + s + 1
             sname = f'{FIELD_NAMES[f].split(",")[0]} {word()}'
-            sx_, sy_ = fx + rng.gauss(0, 1.6), fy + rng.gauss(0, 1.6)
+            sx_, sy_, sz_ = fx + rng.gauss(0, 1.6), fy + rng.gauss(0, 1.6), fz + rng.gauss(0, 1.6)
             for t in range(6):
                 vocab = rng.sample(real, 9) + [word() for _ in range(10)]
-                topics.append((f, sid, sname, sid * 10 + t, f'{rng.choice(real).title()} and {rng.choice(real)}', vocab, (sx_ + rng.gauss(0, 0.6), sy_ + rng.gauss(0, 0.6))))
+                topics.append((f, sid, sname, sid * 10 + t, f'{rng.choice(real).title()} and {rng.choice(real)}', vocab, (sx_ + rng.gauss(0, 0.6), sy_ + rng.gauss(0, 0.6), sz_ + rng.gauss(0, 0.6))))
     weights = [4 if CONTINENTS[CONTINENT_OF[t[0]]][0] == 'medicine' else 1 for t in topics]
     works = []
     for i in range(n):
-        f, sid, sname, tid, tname, vocab, (tx, ty) = rng.choices(topics, weights)[0]
-        x, y = tx + rng.gauss(0, 0.32), ty + rng.gauss(0, 0.32)
+        f, sid, sname, tid, tname, vocab, (tx, ty, tz) = rng.choices(topics, weights)[0]
+        x, y, z = tx + rng.gauss(0, 0.32), ty + rng.gauss(0, 0.32), tz + rng.gauss(0, 0.32)
         if rng.random() < 0.06:                       # a few sit between fields, as real papers do
             o = rng.choice(topics)
             m = rng.uniform(0.4, 0.95)
-            x, y = x + (o[6][0] - x) * m, y + (o[6][1] - y) * m
+            x, y, z = x + (o[6][0] - x) * m, y + (o[6][1] - y) * m, z + (o[6][2] - z) * m
             vocab = vocab[:8] + o[5][:8]
         title = ' '.join([rng.choice(vocab) for _ in range(rng.randint(3, 6))] + [rng.choice(generic)]).capitalize()
         year = min(dt.date.today().year, int(FIRST_YEAR + (dt.date.today().year - FIRST_YEAR + 1) * rng.random() ** 0.55))
@@ -385,7 +386,7 @@ def synthetic(n):
             'cites': int(rng.lognormvariate(1.5, 1.4)), 'pct': rng.random() if rng.random() < 0.95 else None,
             'retracted': rng.random() < 0.003, 'oa': rng.random() < 0.45,
             'authors': author_line([f'{word().title()} {word().title()}' for _ in range(rng.randint(1, 5))]),
-            'inst': chosen[0][0], 'insts': [c[0] for c in chosen], 'abstract': rng.random() < 0.85, 'xy': (x, y),
+            'inst': chosen[0][0], 'insts': [c[0] for c in chosen], 'abstract': rng.random() < 0.85, 'xyz': (x, y, z),
         })
     totals = {f: 1000 * sum(1 for w in works if w['fid'] == f) for f in FIELD_NAMES}
     return works, totals, {}
@@ -416,12 +417,49 @@ def embed(texts, use_model):
     return x, 'tfidf-svd'
 
 
+CACHE_FILE = 'emb-minilm-128.npz'                    # the model and the length of text it reads: change both together
+
+
+def embed_cached(works, texts, use_model, cache):
+    """Embeddings for every paper, taking those already made in earlier builds from the cache and making the rest."""
+    path = os.path.join(cache, CACHE_FILE) if cache and use_model else ''
+    have, old = {}, None
+    if path and os.path.exists(path):
+        try:
+            z = np.load(path)
+            old = z['vecs']
+            have = {int(i): k for k, i in enumerate(z['ids'])}
+        except Exception as e:
+            log(f'The kept embeddings could not be read ({e}); making them all again')
+            have, old = {}, None
+    missing = [i for i, w in enumerate(works) if w['id'] not in have]
+    log(f'{len(works) - len(missing):,} embeddings kept from earlier builds; {len(missing):,} to make')
+    new, model = (None, MODEL)
+    if missing:
+        new, model = embed([texts[i] for i in missing], use_model)
+        if model != MODEL:                           # fell back to shared words: every paper is placed the same way
+            return (embed(texts, False) if len(missing) < len(works) else (new, model))
+    dim = new.shape[1] if new is not None else old.shape[1]
+    x = np.empty((len(works), dim), dtype=np.float32)
+    for i, w in enumerate(works):
+        k = have.get(w['id'])
+        if k is not None:
+            x[i] = old[k]
+    if missing:
+        x[missing] = new
+    if path:
+        os.makedirs(cache, exist_ok=True)
+        np.savez(path, ids=np.array([w['id'] for w in works], dtype=np.int64), vecs=x.astype(np.float16))
+        log(f'Kept {len(works):,} embeddings for next week')
+    return x, model
+
+
 def reduce(x):
     from sklearn.decomposition import PCA
     import umap
     p = PCA(n_components=min(50, x.shape[1]), random_state=1, svd_solver='randomized').fit_transform(x).astype(np.float32)
     log('PCA done; UMAP next')
-    reducer = umap.UMAP(n_neighbors=20, min_dist=0.1, metric='euclidean', low_memory=True, n_jobs=-1, compatibility_layout=True)
+    reducer = umap.UMAP(n_components=3, n_neighbors=20, min_dist=0.1, metric='euclidean', low_memory=True, n_jobs=-1, compatibility_layout=True)
     y = reducer.fit_transform(p).astype(np.float64)
     log('UMAP done; nearest neighbours next')
     try:
@@ -435,15 +473,16 @@ def reduce(x):
 
 
 def orient(y, cont, prev):
-    """Turn the map so that it lies the way it did last week, matching the continents' centres. With no earlier map,
-    the longest reach runs across, medicine sits on the right and physics above the social sciences."""
-    k = len(CONTINENTS)
+    """Turn the map so that it lies the way it did last week, matching the continents' centres. With no earlier map
+    in three dimensions, the longest reach runs across, the next upwards and the least towards the viewer; medicine
+    sits on the right of physics, and physics above the social sciences."""
+    k, dims = len(CONTINENTS), y.shape[1]
     w = np.bincount(cont, minlength=k).astype(float)
-    centres = np.array([y[cont == c].mean(axis=0) if w[c] else [np.nan, np.nan] for c in range(k)])
+    centres = np.array([y[cont == c].mean(axis=0) if w[c] else [np.nan] * dims for c in range(k)])
     before = None
-    if prev:
+    if prev and prev.get('dims') == dims:
         try:
-            before = np.array([[c['mx'], c['my']] for c in prev['continents']], dtype=float)
+            before = np.array([[c['mx'], c['my'], c['mz']] for c in prev['continents']], dtype=float)
             if before.shape != centres.shape:
                 before = None
         except Exception:
@@ -451,7 +490,7 @@ def orient(y, cont, prev):
     ok = ~np.isnan(centres).any(axis=1) & (w > 0)
     if before is not None:
         ok &= ~np.isnan(before).any(axis=1)
-    if before is not None and ok.sum() >= 3:
+    if before is not None and ok.sum() >= 4:
         a, b, ww = centres[ok], before[ok], w[ok]
         ma, mb = np.average(a, axis=0, weights=ww), np.average(b, axis=0, weights=ww)
         u, _, vt = np.linalg.svd(((b - mb) * ww[:, None]).T @ (a - ma))
@@ -459,14 +498,13 @@ def orient(y, cont, prev):
         log('Turned to match last week\'s map')
         return (y - ma) @ rot.T
     m = y.mean(axis=0)
-    c = np.cov((y - m).T)
-    vals, vecs = np.linalg.eigh(c)
-    y2 = (y - m) @ vecs[:, ::-1]                     # the longest reach across
+    vals, vecs = np.linalg.eigh(np.cov((y - m).T))
+    y2 = (y - m) @ vecs[:, ::-1]
     cen = lambda name: y2[cont == [i for i, cc in enumerate(CONTINENTS) if cc[0] == name][0]].mean(axis=0)
     try:
         if cen('medicine')[0] < cen('physics')[0]:
             y2[:, 0] *= -1
-        if cen('physics')[1] > cen('society')[1]:
+        if cen('physics')[1] < cen('society')[1]:   # upwards is +y in three dimensions
             y2[:, 1] *= -1
     except Exception:
         pass
@@ -474,12 +512,12 @@ def orient(y, cont, prev):
 
 
 def normalise(y):
-    """Into a frame whose longer side is 1000. The few papers far out are drawn in towards the edge, smoothly, so
+    """Into a box whose longest side is 1000. The few papers far out are drawn in towards the edge, smoothly, so
     that they neither stretch the map nor pile up along its border."""
     lo, hi = np.percentile(y, 0.3, axis=0), np.percentile(y, 99.7, axis=0)
     pad = (hi - lo) * 0.04
     out = y.copy()
-    for a in range(2):
+    for a in range(y.shape[1]):
         v = out[:, a]
         over, under = v > hi[a], v < lo[a]
         d = (v[over] - hi[a]) / pad[a]
@@ -488,23 +526,21 @@ def normalise(y):
         v[under] = lo[a] - pad[a] * d / (1 + d)
     lo, hi = lo - pad, hi + pad
     scale = 1000.0 / max(hi - lo)
-    out = (out - lo) * scale
-    return out, float((hi - lo)[0] * scale), float((hi - lo)[1] * scale)
+    return (out - lo) * scale, [float(v) for v in (hi - lo) * scale]
 
 
-def peak(xs, ys):
+def peak(pts):
     """Where a group is densest: the place for its name."""
-    if len(xs) < 24:
-        return float(np.median(xs)), float(np.median(ys))
+    if len(pts) < 30:
+        return [float(v) for v in np.median(pts, axis=0)]
     from scipy.ndimage import gaussian_filter
-    x0, x1 = np.percentile(xs, [3, 97])
-    y0, y1 = np.percentile(ys, [3, 97])
-    if x1 - x0 < 1e-6 or y1 - y0 < 1e-6:
-        return float(np.median(xs)), float(np.median(ys))
-    h, xe, ye = np.histogram2d(xs, ys, bins=40, range=[[x0, x1], [y0, y1]])
-    h = gaussian_filter(h, 1.4)
-    i, j = np.unravel_index(int(np.argmax(h)), h.shape)
-    return float((xe[i] + xe[i + 1]) / 2), float((ye[j] + ye[j + 1]) / 2)
+    lo, hi = np.percentile(pts, 3, axis=0), np.percentile(pts, 97, axis=0)
+    if (hi - lo).min() < 1e-6:
+        return [float(v) for v in np.median(pts, axis=0)]
+    h, edges = np.histogramdd(pts, bins=16, range=list(zip(lo, hi)))
+    h = gaussian_filter(h, 1.0)
+    at = np.unravel_index(int(np.argmax(h)), h.shape)
+    return [float((e[i] + e[i + 1]) / 2) for e, i in zip(edges, at)]
 
 
 # Writing the files -------------------------------------------------------------------------------------------------
@@ -541,7 +577,7 @@ def pack_columns(cols):
     return struct.pack('<I', len(head)) + head + b''.join(blobs)
 
 
-def write(out, works, totals, alloc, prev, use_model, keyless):
+def write(out, works, totals, alloc, prev, use_model, keyless, cache=''):
     n = len(works)
     random.Random(SEED).shuffle(works)               # drawn in this order: no field always on top of another
     log(f'Placing {n:,} papers')
@@ -551,13 +587,13 @@ def write(out, works, totals, alloc, prev, use_model, keyless):
         t = w['title'] + '. ' + (ab or ('Published in ' + w['venue'] if w['venue'] else ''))
         texts.append(t[:2000])
         w['abstract'] = bool(w['abstract'])          # only whether there was one is needed from here on
-    if all('xy' in w for w in works):                # made up papers come with their places
+    if all('xyz' in w for w in works):               # made up papers come with their places
         from sklearn.neighbors import NearestNeighbors
-        y = np.array([w['xy'] for w in works], dtype=np.float64)
+        y = np.array([w['xyz'] for w in works], dtype=np.float64)
         knn = NearestNeighbors(n_neighbors=16).fit(y).kneighbors(y, return_distance=False)
         model = 'synthetic'
     else:
-        x, model = embed(texts, use_model)
+        x, model = embed_cached(works, texts, use_model, cache)
         log(f'Embedded with {model}')
         y, knn = reduce(x)
         del x
@@ -566,7 +602,7 @@ def write(out, works, totals, alloc, prev, use_model, keyless):
     fid = np.array([w['fid'] for w in works], dtype=np.int32)
     cont = np.array([CONTINENT_OF[f] for f in fid], dtype=np.int32)
     y = orient(y, cont, prev)
-    y, ew, eh = normalise(y)
+    y, ext = normalise(y)
 
     # An outlier: fewer than one in ten of its nearest neighbours share its field.
     same = (fid[knn[:, 1:]] == fid[:, None]).mean(axis=1)
@@ -624,33 +660,31 @@ def write(out, works, totals, alloc, prev, use_model, keyless):
                 top_ix[i] = top_at[w['tid']]
     log(f'{len(subs)} subfields and {len(tops)} topics')
 
-    def placed(mask):
-        idx = np.where(mask)[0]
-        px, py = peak(y[idx, 0], y[idx, 1])
-        return int(len(idx)), round(px, 1), round(py, 1)
-
+    r1 = lambda v: round(float(v), 1)
     continents = []
     for c, (cid, name, fields) in enumerate(CONTINENTS):
         mask = cont == c
-        cnt, px, py = placed(mask) if mask.any() else (0, 0.0, 0.0)
+        cnt = int(mask.sum())
+        px, py, pz = peak(y[mask]) if cnt else (0.0, 0.0, 0.0)
+        mx, my, mz = y[mask].mean(axis=0) if cnt else (0.0, 0.0, 0.0)
         continents.append({
             'id': cid, 'name': name, 'fields': fields, 'n': cnt, 'total': int(sum(totals.get(f, 0) for f in fields)),
-            'x': px, 'y': py, 'mx': round(float(y[mask, 0].mean()), 2) if cnt else 0, 'my': round(float(y[mask, 1].mean()), 2) if cnt else 0,
+            'x': r1(px), 'y': r1(py), 'z': r1(pz), 'mx': r1(mx), 'my': r1(my), 'mz': r1(mz),
         })
     order = np.argsort(sub_ix, kind='stable')
     bounds = np.searchsorted(sub_ix[order], np.arange(len(subs) + 1))
     sub_rows = []
     for s, (name, f, sid) in enumerate(subs):
         idx = order[bounds[s]:bounds[s + 1]]
-        px, py = peak(y[idx, 0], y[idx, 1])
-        sub_rows.append([name, f, int(len(idx)), round(px, 1), round(py, 1), sid])
+        px, py, pz = peak(y[idx])
+        sub_rows.append([name, f, int(len(idx)), r1(px), r1(py), r1(pz), sid])
     order = np.argsort(top_ix, kind='stable')
     bounds = np.searchsorted(top_ix[order], np.arange(len(tops) + 1))
     top_rows = []
     for t, (name, s, tid) in enumerate(tops):
         idx = order[bounds[t]:bounds[t + 1]]
-        px, py = peak(y[idx, 0], y[idx, 1])
-        top_rows.append([name, s, int(len(idx)), round(px, 1), round(py, 1), tid])
+        px, py, pz = peak(y[idx])
+        top_rows.append([name, s, int(len(idx)), r1(px), r1(py), r1(pz), tid])
 
     # Institutions: the first author's, for each paper's tooltip, and every author's, for Organisation.
     inst_names, inst_at = [], {}
@@ -679,10 +713,9 @@ def write(out, works, totals, alloc, prev, use_model, keyless):
     log(f'{len(org_rows):,} institutions can be chosen under Organisation')
 
     os.makedirs(out, exist_ok=True)
-    xs = np.round(y[:, 0] / ew * 65535).astype(np.uint16)
-    ys = np.round(y[:, 1] / eh * 65535).astype(np.uint16)
+    q = [np.round(y[:, a] / ext[a] * 65535).astype(np.uint16) for a in range(3)]
     points = pack_columns([
-        ('x', 'u16', xs), ('y', 'u16', ys), ('field', 'u8', fid), ('sub', 'u16', sub_ix), ('topic', 'u16', top_ix),
+        ('x', 'u16', q[0]), ('y', 'u16', q[1]), ('z', 'u16', q[2]), ('field', 'u8', fid), ('sub', 'u16', sub_ix), ('topic', 'u16', top_ix),
         ('year', 'u16', years), ('pct', 'u8', pct8), ('flags', 'u8', flags), ('cites', 'u32', np.minimum(cites, 0xFFFFFFFE)), ('inst', 'u32', first),
     ])
     text = json.dumps({'ids': [w['id'] for w in works], 'titles': [w['title'] for w in works], 'authors': [w['authors'] for w in works],
@@ -691,7 +724,7 @@ def write(out, works, totals, alloc, prev, use_model, keyless):
     rising = int(((years >= this_year - 1) & (pct >= 0.95)).sum())
     meta = {
         'version': 1, 'built': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'source': 'OpenAlex', 'n': n,
-        'years': [int(years.min()), int(years.max())], 'extent': {'w': round(ew, 2), 'h': round(eh, 2)},
+        'years': [int(years.min()), int(years.max())], 'dims': 3, 'extent': {'w': round(ext[0], 2), 'h': round(ext[1], 2), 'd': round(ext[2], 2)},
         'continents': continents,
         'fields': {str(f): {'name': FIELD_NAMES[f], 'c': CONTINENT_OF[f], 'n': int((fid == f).sum()), 'total': int(totals.get(f, 0))} for f in FIELD_NAMES},
         'subfields': sub_rows, 'topics': top_rows, 'orgs': org_rows,
@@ -735,6 +768,7 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--prev', default='')
     ap.add_argument('--size', type=int, default=0)
+    ap.add_argument('--cache', default='', help='a folder that keeps embeddings between builds')
     ap.add_argument('--synthetic', type=int, default=0)
     ap.add_argument('--no-model', action='store_true')
     ap.add_argument('--record-failure', action='store_true')
@@ -761,7 +795,7 @@ def main():
         need = max(20000, int(0.6 * (prev or {}).get('n', 0)))   # a much smaller map than last week's is not put in its place
         if len(works) < need:
             raise SystemExit(f'Only {len(works):,} papers could be fetched; this build needs at least {need:,}. Last week\'s map is kept.')
-    write(a.out, works, totals, alloc, prev, use_model=not (a.no_model or a.synthetic), keyless=keyless)
+    write(a.out, works, totals, alloc, prev, use_model=not (a.no_model or a.synthetic), keyless=keyless, cache=a.cache)
 
 
 if __name__ == '__main__':

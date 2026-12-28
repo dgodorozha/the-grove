@@ -1,6 +1,7 @@
 # The research universe in Analytics (js/universe.js draws it). Every Monday, whenever the build changes, and when
-# started by hand, this draws a fresh sample of papers from OpenAlex, places them, and publishes the map on the
-# universe-data branch, which keeps only the latest map. tools/universe/build.py says how.
+# started by hand, this draws a fresh sample of papers from OpenAlex, places them in three dimensions, and publishes
+# the map on the universe-data branch, which keeps only the latest map. Embeddings are kept in the Actions cache, so
+# a week's build embeds only the papers new to the sample. tools/universe/build.py says how.
 name: Research universe
 
 on:
@@ -43,6 +44,13 @@ jobs:
           cache: pip
           cache-dependency-path: tools/universe/requirements.txt
 
+      - name: Embeddings kept from earlier builds
+        uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: universe-embeddings-${{ github.run_id }}
+          restore-keys: universe-embeddings-
+
       - name: Install
         shell: bash
         run: |
@@ -55,7 +63,14 @@ jobs:
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_KEY }}
           UNIVERSE_SIZE: ${{ inputs.size }}
           TOKENIZERS_PARALLELISM: 'false'
-        run: python tools/universe/build.py --out out --prev prev 2>&1 | tee out/log.txt
+        run: python tools/universe/build.py --out out --prev prev --cache cache 2>&1 | tee out/log.txt
+
+      - name: Keep the embeddings for next week
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: cache
+          key: universe-embeddings-${{ github.run_id }}
 
       - name: Keep last week's map
         if: failure()
