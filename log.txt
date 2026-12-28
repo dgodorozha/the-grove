@@ -1,0 +1,35 @@
+[  0.0 min] Asking OpenAlex how much each field has published since 2000 (with an API key)
+[  0.0 min] 97,640,358 papers in OpenAlex since 2000; sampling 149,998 across 26 fields
+[  0.0 min] 1,514 pages to fetch
+[  0.2 min]   100 of 1,514 pages, 9,917 papers
+[  0.3 min]   200 of 1,514 pages, 19,917 papers
+[  0.4 min]   300 of 1,514 pages, 29,888 papers
+[  0.5 min]   400 of 1,514 pages, 39,828 papers
+[  0.7 min]   500 of 1,514 pages, 49,728 papers
+[  0.8 min]   600 of 1,514 pages, 59,661 papers
+[  0.9 min]   700 of 1,514 pages, 69,566 papers
+[  1.0 min]   800 of 1,514 pages, 79,530 papers
+[  1.2 min]   900 of 1,514 pages, 89,428 papers
+[  1.4 min]   1,000 of 1,514 pages, 99,400 papers
+[  1.5 min]   1,100 of 1,514 pages, 109,326 papers
+[  1.6 min]   1,200 of 1,514 pages, 119,257 papers
+[  1.8 min]   1,300 of 1,514 pages, 129,138 papers
+[  2.0 min]   1,400 of 1,514 pages, 138,910 papers
+[  2.3 min]   a page failed: OpenAlex did not answer after seven tries: 429 {"error":"Rate limit exceeded","message":"New accounts spend their first $1 at up to $0.10 every 5 minutes, so a new key can't be emptied in a minute. Your daily budget is unchanged: retry in 1 seconds. Once the account has spent its first 
+[  2.4 min]   a page failed: OpenAlex did not answer after seven tries: 429 {"error":"Rate limit exceeded","message":"New accounts spend their first $1 at up to $0.10 every 5 minutes, so a new key can't be emptied in a minute. Your daily budget is unchanged: retry in 1 seconds. Once the account has spent its first 
+[  2.5 min]   1,500 of 1,514 pages, 148,624 papers
+[  2.6 min] 149,757 papers fetched in 1,695 requests
+[  2.6 min] Placing 149,757 papers
+[  2.6 min] 149,757 embeddings kept from earlier builds; 0 to make
+[  2.6 min] Kept 149,757 embeddings for next week
+[  2.6 min] Embedded with sentence-transformers/all-MiniLM-L6-v2
+[  3.5 min] PCA done; UMAP next
+[  5.6 min] UMAP done; nearest neighbours next
+[  5.6 min] Turned to match last week's map
+[  5.6 min] 249 subfields and 4288 topics
+[  5.6 min] 6,956 institutions can be chosen under Organisation
+[  5.7 min]   meta.json.gz: 0.27 MB
+[  5.7 min]   points.bin.gz: 2.12 MB
+[  5.7 min]   text.json.gz: 8.67 MB
+[  5.7 min]   orgs.bin.gz: 0.36 MB
+[  5.7 min] Done: 149,757 papers, 1,087 rising stars, 11,821 outliers
