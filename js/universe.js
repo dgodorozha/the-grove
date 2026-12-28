@@ -83,7 +83,10 @@
   function load(progress) {
     if (U) return Promise.resolve(U);
     if (!loading) {
-      loading = fetch(DATA + 'manifest.json', { cache: 'no-cache' }).then(function (r) {
+      /* A plain request, with the time in ten minute steps on the address so that a new map is seen within ten minutes.
+         Asking the browser not to use its cache instead makes Safari add a Cache-Control header, which turns the request
+         into one that GitHub refuses from another site. */
+      loading = fetch(DATA + 'manifest.json?t=' + Math.floor(Date.now() / 600000)).then(function (r) {
         if (!r.ok) throw fail('The map has not been published yet.', true);
         return r.json();
       }).then(function (man) {
@@ -346,7 +349,8 @@
 
   /* When the map cannot be loaded: say why, and draw The Grove's own graph in its place. */
   function fallback(box, root, e) {
-    var why = e && e.notReady ? 'The universe map is not ready yet. It is built every week from OpenAlex, and the first build is on its way.' : (e && e.message ? e.message : 'The universe map could not be loaded.');
+    var why = e && e.notReady ? 'The universe map is not ready yet. It is built every week from OpenAlex, and the first build is on its way.' :
+      e && e.name === 'TypeError' ? 'The universe map could not be fetched (the browser said: ' + e.message + ').' : (e && e.message ? e.message : 'The universe map could not be loaded.');
     var head = '<div class="uv-fallback"><p><b>' + esc(why) + '</b> Until it is, here is how the work listed on The Grove connects.</p></div>';
     box.outerHTML = head + CQ.kg.html(g);
     if (root.querySelector('[data-kg]')) CQ.kg.mount(root);
