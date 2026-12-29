@@ -37,6 +37,11 @@
     if (!d.events) d.events = fresh.events.filter(function (x) { return d.profiles[x.owner_id]; });
     /* Work experience on profiles (12 December 2026). */
     if (!d.experience) d.experience = fresh.experience.filter(function (x) { return d.profiles[x.profile_id]; });
+    /* Views: questions from members and the views researchers give on them (29 December 2026). */
+    if (!d.questions) {
+      d.questions = fresh.questions.filter(function (q) { return d.profiles[q.author_id]; });
+      d.answers = fresh.answers.filter(function (x) { return d.profiles[x.author_id] && d.questions.some(function (q) { return q.id === x.question_id; }); });
+    }
     /* A member's own settings, which now also hold what they agreed to when they joined (11 December 2026). */
     /* Each member's own, so that in the preview two people on one browser do not share them. */
     if (!d.memberSettings) { d.memberSettings = {}; if (d.nearbyNotify && d.meId) d.memberSettings[d.meId] = settingsOf({ nearby_notify: true }); }
@@ -290,6 +295,58 @@
     if (m) return [m[1], m[2]];
     if (f && !/^computer science$/i.test(f) && COMPUTING.test(f)) return ['Computer science', f];
     return [f, ''];
+  }
+
+  /* Views: questions, and the views researchers give on them, which are kept as answers. Who can give one: a member with
+     at least one publication on their profile. The database decides the same for itself (private.can_answer in
+     supabase/schema.sql), so the two must be changed together. */
+  function canAnswer(m) { return !!m && db.pubs.some(function (x) { return x.profile_id === m.id; }); }
+  function questionsList() { return (db.questions || []).filter(function (q) { return db.profiles[q.author_id]; }); }
+  function answersOf(qid) { return (db.answers || []).filter(function (x) { return x.question_id === qid && db.profiles[x.author_id]; }).sort(byOldest); }
+  /* Whether a member works on a topic: it is one of the fields on their profile. */
+  function worksOn(p, topic) { return !!topic && (p.fields || []).some(function (f) { return norm(f) === norm(topic); }); }
+  /* A topic is written as members write their fields, and takes the spelling of one already in use, so that
+     "causal inference" and "Causal inference" are one topic. */
+  function topicNames() {
+    var seen = {}, out = [], all = questionsList().map(function (q) { return q.topic; });
+    Object.keys(db.profiles).forEach(function (k) { all = all.concat(db.profiles[k].fields || []); });
+    all.forEach(function (t) { var k = norm(t).trim(); if (k && !seen[k]) { seen[k] = true; out.push(t); } });
+    return out.sort(function (a, b) { return a.localeCompare(b); });
+  }
+  function tidyTopic(t) {
+    t = String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    var known = t ? topicNames().filter(function (n) { return norm(n) === norm(t); })[0] : '';
+    return known || t;
+  }
+  function questionView(q, m) {
+    var list = answersOf(q.id), last = list.length ? list[list.length - 1].created_at : '';
+    return { id: q.id, title: q.title, details: q.details || '', topic: q.topic || '', topicSlug: CQ.slug(q.topic || ''), created_at: q.created_at, edited_at: q.edited_at || '',
+      author: lite(db.profiles[q.author_id]), mine: !!m && q.author_id === m.id, count: list.length,
+      by: list.map(function (x) { return lite(db.profiles[x.author_id]); }), given: !!m && list.some(function (x) { return x.author_id === m.id; }),
+      active: last > q.created_at ? last : q.created_at };
+  }
+  function answerView(x, q, m) {
+    var a = db.profiles[x.author_id], v = lite(a);
+    v.pubCount = db.pubs.filter(function (p) { return p.profile_id === a.id; }).length;
+    v.worksOn = worksOn(a, q.topic);
+    return { id: x.id, body: x.body, created_at: x.created_at, edited_at: x.edited_at || '', author: v, mine: !!m && x.author_id === m.id };
+  }
+  function ownQuestion(id) { var m = needMe(); return (db.questions || []).filter(function (q) { return q.id === id && q.author_id === m.id; })[0] || null; }
+  function ownAnswer(id) { var m = needMe(); return (db.answers || []).filter(function (x) { return x.id === id && x.author_id === m.id; })[0] || null; }
+  /* A question as it is kept, or what is wrong with it. */
+  function questionRow(d) {
+    var title = String(d.title || '').replace(/\s+/g, ' ').trim(), details = String(d.details || '').trim();
+    if (!title) return 'Write your question first.';
+    if (title.length > 300) return 'Keep the question itself to 300 characters, and put the rest in the details.';
+    if (details.length > 5000) return 'The details can be up to 5,000 characters long.';
+    return { title: title, details: details, topic: tidyTopic(d.topic) };
+  }
+  /* A view as it is kept ({ body }), or what is wrong with it ({ error }). */
+  function answerBody(body) {
+    body = String(body || '').trim();
+    if (!body) return { error: 'Write your view first.' };
+    if (body.length > 8000) return { error: 'A view can be up to 8,000 characters long.' };
+    return { body: body };
   }
 
   var store = {
@@ -1196,13 +1253,98 @@
       });
     },
 
+    /* Views ---------------------------------------------------------------- */
+    /* A member asks a question, and researchers give their view on it: members with at least one publication on
+       their profile, once on each question, and never on their own. Anyone can read both. On the hosted site the
+       database keeps to the same rules (supabase/schema.sql).
+       opts: scope ('waiting' for questions with no view yet, 'yours' for the member's own), topic (as a slug), q. */
+    questions: function (opts) {
+      opts = opts || {};
+      var m = me(), list = questionsList().map(function (q) { return questionView(q, m); });
+      if (opts.scope === 'waiting') list = list.filter(function (q) { return !q.count; });
+      if (opts.scope === 'yours') list = m ? list.filter(function (q) { return q.mine; }) : [];
+      if (opts.topic) list = list.filter(function (q) { return q.topicSlug === opts.topic; });
+      if (opts.q) list = list.filter(function (q) { return matches([q.title, q.details, q.topic].join(' '), opts.q); });
+      /* The most recently active first: a new question, or one that has just had a view. */
+      return ok(list.sort(function (a, b) { return a.active < b.active ? 1 : a.active > b.active ? -1 : 0; }));
+    },
+    /* One question with its views, and whether the member can give one: reason is '' if they can, otherwise
+       'visitor', 'asker', 'given' or 'unpublished'. */
+    question: function (id) {
+      var m = me(), q = questionsList().filter(function (x) { return x.id === id; })[0];
+      if (!q) return ok(null);
+      var v = questionView(q, m);
+      v.answers = answersOf(q.id).map(function (x) { return answerView(x, q, m); });
+      v.reason = !m ? 'visitor' : v.mine ? 'asker' : v.given ? 'given' : !canAnswer(m) ? 'unpublished' : '';
+      /* Members who list the topic among their fields, who could be asked for theirs. */
+      v.workers = !q.topic ? [] : Object.keys(db.profiles).map(function (k) { return db.profiles[k]; })
+        .filter(function (p) { return p.id !== q.author_id && worksOn(p, q.topic) && canAnswer(p); })
+        .map(function (p) { var x = lite(p); x.gave = v.answers.some(function (y) { return y.author.id === p.id; }); return x; })
+        .sort(function (a, b) { return (a.gave === b.gave ? 0 : a.gave ? 1 : -1) || a.name.localeCompare(b.name); }).slice(0, 6);
+      return ok(v);
+    },
+    /* The topics questions are in, with how many questions each has, and every topic a member could choose from. */
+    questionTopics: function () {
+      var count = {}, name = {};
+      questionsList().forEach(function (q) { var k = CQ.slug(q.topic || ''); if (!k) return; count[k] = (count[k] || 0) + 1; name[k] = name[k] || q.topic; });
+      var used = Object.keys(count).map(function (k) { return { name: name[k], slug: k, n: count[k] }; }).sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); });
+      return ok({ used: used, all: topicNames() });
+    },
+    canAnswer: function () { return ok(canAnswer(me())); },
+    askQuestion: function (d) {
+      var m = needMe(), row = questionRow(d);
+      if (typeof row === 'string') return Promise.reject(new Error(row));
+      var q = { id: CQ.uid('q'), author_id: m.id, title: row.title, details: row.details, topic: row.topic, created_at: new Date().toISOString(), edited_at: null };
+      db.questions = db.questions || []; db.questions.push(q); save();
+      return ok(q.id);
+    },
+    editQuestion: function (id, d) {
+      var q = ownQuestion(id), row = questionRow(d);
+      if (!q) return Promise.reject(new Error('That question is not yours to change.'));
+      if (typeof row === 'string') return Promise.reject(new Error(row));
+      if (q.title === row.title && q.details === row.details && q.topic === row.topic) return ok(true);
+      q.title = row.title; q.details = row.details; q.topic = row.topic; q.edited_at = new Date().toISOString(); save();
+      return ok(true);
+    },
+    /* Removing a question removes the views given on it too. */
+    removeQuestion: function (id) {
+      if (!ownQuestion(id)) return Promise.reject(new Error('That question is not yours to remove.'));
+      db.questions = db.questions.filter(function (q) { return q.id !== id; });
+      db.answers = (db.answers || []).filter(function (x) { return x.question_id !== id; });
+      save(); return ok(true);
+    },
+    giveAnswer: function (questionId, body) {
+      var m = needMe(), q = questionsList().filter(function (x) { return x.id === questionId; })[0], t = answerBody(body);
+      if (!q) return Promise.reject(new Error('That question has been removed.'));
+      if (q.author_id === m.id) return Promise.reject(new Error('This is your own question, so others give their view on it.'));
+      if (!canAnswer(m)) return Promise.reject(new Error('Views come from members with at least one publication on their profile. Add your publications in Settings first.'));
+      if (answersOf(q.id).some(function (x) { return x.author_id === m.id; })) return Promise.reject(new Error('You have already given your view on this question. You can edit it instead.'));
+      if (t.error) return Promise.reject(new Error(t.error));
+      db.answers = db.answers || [];
+      db.answers.push({ id: CQ.uid('an'), question_id: q.id, author_id: m.id, body: t.body, created_at: new Date().toISOString(), edited_at: null });
+      save(); return ok(true);
+    },
+    editAnswer: function (id, body) {
+      var x = ownAnswer(id), t = answerBody(body);
+      if (!x) return Promise.reject(new Error('That view is not yours to change.'));
+      if (t.error) return Promise.reject(new Error(t.error));
+      if (x.body === t.body) return ok(true);
+      x.body = t.body; x.edited_at = new Date().toISOString(); save();
+      return ok(true);
+    },
+    removeAnswer: function (id) {
+      if (!ownAnswer(id)) return Promise.reject(new Error('That view is not yours to remove.'));
+      db.answers = db.answers.filter(function (x) { return x.id !== id; });
+      save(); return ok(true);
+    },
+
     /* Search and the rest -------------------------------------------------- */
     search: function (q) {
       q = String(q || '').trim();
-      if (!q) return ok({ people: [], institutions: [], labs: [], communities: [], posts: [] });
-      return Promise.all([store.people({ q: q }), store.institutions({ q: q }), store.communities(), store.labs({ q: q })]).then(function (r) {
+      if (!q) return ok({ people: [], institutions: [], labs: [], communities: [], posts: [], questions: [] });
+      return Promise.all([store.people({ q: q }), store.institutions({ q: q }), store.communities(), store.labs({ q: q }), store.questions({ q: q })]).then(function (r) {
         return {
-          people: r[0], institutions: r[1], labs: r[3],
+          people: r[0], institutions: r[1], labs: r[3], questions: r[4],
           communities: r[2].filter(function (c) { return matches([c.name, c.theme, c.description].join(' '), q); }),
           posts: db.posts.filter(function (p) { return matches(p.body + ' ' + (p.paper ? p.paper.title : ''), q); }).sort(byNewest).map(postView)
         };

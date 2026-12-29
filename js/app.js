@@ -23,6 +23,8 @@
     [/^communities$/, 'communities', []],
     [/^communities\/all(?:\/(.+))?$/, 'communitiesAll', ['theme']],
     [/^c\/([^/]+)(?:\/([^/]+))?$/, 'communities', ['id', 'channel']],
+    [/^views(?:\/(waiting|yours))?(?:\/in\/([^/]+))?$/, 'questions', ['scope', 'topic']],
+    [/^q\/([^/]+)$/, 'question', ['id']],
     [/^publications(?:\/(cited))?$/, 'publications', ['sort']],
     [/^conferences(?:\/(past))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?$/, 'conferences', ['when', 'area', 'sub']],
     [/^opportunities(?:\/([a-z]+)(?:\/(closed))?(?:\/region\/([^/]+))?(?:\/in\/([^/]+)(?:\/([^/]+))?)?)?$/, 'opportunities', ['kind', 'when', 'region', 'area', 'sub']],
@@ -37,7 +39,7 @@
     [/^terms$/, 'terms', []],
     [/^more$/, 'more', []]
   ];
-  var TITLES = { feed: 'Feed', people: 'People', profile: 'Profile', institutions: 'Institutions', institution: 'Institution', lab: 'Groups and Labs', analytics: 'Analytics', communities: 'Communities', communitiesAll: 'Communities', publications: 'Opportunities', conferences: 'Opportunities', opportunities: 'Opportunities', resources: 'Resources', events: 'Resources', messages: 'Messages', nearby: 'Nearby', search: 'Search', settings: 'Settings', more: 'More', join: 'Set up your profile', terms: 'Terms of service' };
+  var TITLES = { feed: 'Feed', people: 'People', profile: 'Profile', institutions: 'Institutions', institution: 'Institution', lab: 'Groups and Labs', analytics: 'Analytics', communities: 'Communities', communitiesAll: 'Communities', questions: 'Views', question: 'Views', publications: 'Opportunities', conferences: 'Opportunities', opportunities: 'Opportunities', resources: 'Resources', events: 'Resources', messages: 'Messages', nearby: 'Nearby', search: 'Search', settings: 'Settings', more: 'More', join: 'Set up your profile', terms: 'Terms of service' };
 
   /* Addresses that have moved. The old address still leads to the page, and the address bar then shows the new one. */
   var MOVED = [[/^data(\/used)?$/, function (m) { return 'resources/datasets' + (m[1] || ''); }]];
@@ -80,7 +82,7 @@
     return '<div class="shell">' +
       '<header class="topnav"><div class="topnav__brand">' + CQ.brand(false, me ? '#/feed' : '#/') + preview + '</div>' +
         '<nav class="topnav__links" aria-label="Main">' + topLink('#/feed', 'feed', 'Feed') + topLink('#/people', 'people', 'People') + topLink('#/institutions', 'institutions', 'Institutions') +
-          topLink('#/communities', 'communities', 'Communities', asks) + topLink('#/opportunities', 'opportunities', 'Opportunities') + topLink('#/resources', 'resources', 'Resources') + topLink('#/analytics', 'analytics', 'Analytics') + topLink('#/messages', 'messages', 'Messages', unread) + topLink('#/nearby', 'nearby', 'Nearby', '<span class="soon">soon</span>') + '</nav>' +
+          topLink('#/communities', 'communities', 'Communities', asks) + topLink('#/views', 'questions', 'Views') + topLink('#/opportunities', 'opportunities', 'Opportunities') + topLink('#/resources', 'resources', 'Resources') + topLink('#/analytics', 'analytics', 'Analytics') + topLink('#/messages', 'messages', 'Messages', unread) + topLink('#/nearby', 'nearby', 'Nearby', '<span class="soon">soon</span>') + '</nav>' +
         '<div class="topnav__side">' + searchForm('q-nav') + corner + '</div>' +
       '</header>' +
       '<div class="topbar">' + CQ.brand(false, me ? '#/feed' : '#/') + searchForm('q-top') + (me ? preview : '<button class="btn btn--small" type="button" data-act="sign-in">Sign in</button>') + '</div>' +
@@ -102,8 +104,8 @@
   /* What needs an account. Everything else can be read by anyone. */
   var ACCOUNT_ACTIONS = ['like', 'delete-post', 'follow', 'follow-hero', 'dm-open', 'dm-new', 'inst-add', 'inst-mine', 'lab-add', 'lab-join', 'lab-remove', 'conf-going', 'conf-remove',
     'community-new', 'community-join', 'community-leave', 'community-ask', 'community-unask', 'community-asks', 'ask-answer', 'member-remove', 'channel-new', 'nearby-notify', 'import-lookup', 'import-scholar', 'pub-remove', 'data-add', 'data-use', 'data-remove', 'cover-remove', 'opp-add', 'opp-interest', 'opp-remove',
-    'event-add', 'event-remove', 'exp-add', 'exp-edit', 'exp-remove'];
-  var ACCOUNT_FORMS = ['post', 'comment', 'channel-send', 'dm-send', 'community-new', 'channel-new', 'inst-create', 'lab-create', 'data-add', 'opp-add', 'event-add', 'settings-profile', 'exp-save'];
+    'event-add', 'event-remove', 'exp-add', 'exp-edit', 'exp-remove', 'q-edit', 'q-remove', 'a-edit', 'a-remove'];
+  var ACCOUNT_FORMS = ['post', 'comment', 'channel-send', 'dm-send', 'community-new', 'channel-new', 'inst-create', 'lab-create', 'data-add', 'opp-add', 'event-add', 'settings-profile', 'exp-save', 'question', 'question-edit', 'answer', 'answer-edit'];
   /* Whether signing in through orcid.org is on offer: always in the preview, and on the hosted site once it is set up. */
   CQ.orcidOn = function () { return CQ.store.mode === 'local' || !!(window.COLLOQUY_CONFIG || {}).orcidProvider; };
   CQ.signInChoices = function () {

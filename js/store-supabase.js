@@ -91,7 +91,13 @@
     pairTable('dataset_users', 'dataset_id', 'profile_id', 'datasetUsers', ['dataset_id', 'datasets']),
     /* Events that members post. Those The Grove lists itself are in js/events.js and not in the database. */
     table('events', { id: 's', owner_id: 's', title: 's', host: 's', kind: 's', field: 's', start: 'd', end: 'd', time: 's', place: 's', attend: 's', about: 's', url: 's', created_at: 't' },
-      { parent: ['owner_id', 'profiles'], rows: function (db) { return db.events || []; }, build: function (db, rows) { db.events = rows; } })
+      { parent: ['owner_id', 'profiles'], rows: function (db) { return db.events || []; }, build: function (db, rows) { db.events = rows; } }),
+    /* Views: questions from members, and the views researchers give on them, kept in answers. edited_at is written by
+       the database when either is changed. */
+    table('questions', { id: 's', author_id: 's', title: 's', details: 's', topic: 's', created_at: 't', edited_at: 't' },
+      { ro: ['edited_at'], parent: ['author_id', 'profiles'], rows: function (db) { return db.questions || []; }, build: function (db, rows) { db.questions = rows; } }),
+    table('answers', { id: 's', question_id: 's', author_id: 's', body: 's', created_at: 't', edited_at: 't' },
+      { ro: ['edited_at'], parent: ['question_id', 'questions'], rows: function (db) { return db.answers || []; }, build: function (db, rows) { db.answers = rows; } })
   ];
   function byName(n) { return T.filter(function (t) { return t.name === n; })[0]; }
 
@@ -150,7 +156,8 @@
   }
   function emptyDb() {
     return { version: 2, meId: null, profiles: {}, pubs: [], experience: [], institutions: {}, follows: [], posts: [], comments: [], communities: {}, memberships: [], requests: [], cmessages: [], conversations: [], dms: [],
-      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], events: [], memberSettings: {}, sources: [], preprints: [], news: [] };
+      conferences: [], attending: [], labs: {}, labMembers: [], datasets: [], datasetUsers: [], opps: [], oppUsers: [], events: [], memberSettings: {}, sources: [], preprints: [], news: [],
+      questions: [], answers: [] };
   }
   function note(rows) { rows.forEach(function (r) { if (r.created_at && r.created_at > newest) newest = r.created_at; }); }
   /* Everything: the public tables for anyone, and for a member their own conversations and settings as well. */

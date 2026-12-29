@@ -614,9 +614,9 @@
   CQ.views.search = {
     render: function (p) {
       return CQ.store.search(p.q).then(function (r) {
-        var total = r.people.length + r.institutions.length + r.labs.length + r.communities.length + r.posts.length;
+        var total = r.people.length + r.institutions.length + r.labs.length + r.communities.length + r.posts.length + r.questions.length;
         var out = CQ.pageHead('Search', CQ.plural(total, 'result', 'results') + ' for “' + esc(p.q) + '”');
-        if (!total) return out + '<div class="empty"><b>Nothing found</b><p>Try a name, an institution, a group or lab, a research area or a word from a post.</p></div>';
+        if (!total) return out + '<div class="empty"><b>Nothing found</b><p>Try a name, an institution, a group or lab, a research area, or a word from a post or a question.</p></div>';
         if (r.people.length) out += '<h2 class="sect" style="margin-bottom:18px">People</h2><ul class="grid" style="margin-bottom:32px">' + r.people.map(personCard).join('') + '</ul>';
         if (r.institutions.length) out += '<h2 class="sect" style="margin-bottom:18px">Institutions</h2><ul class="list" style="margin-bottom:32px;max-width:760px">' + r.institutions.map(function (i) {
           return '<li class="row">' + CQ.instAvatar(i) + '<div class="row__body"><a class="row__name" href="#/i/' + esc(i.id) + '">' + esc(i.name) + '</a><div class="row__sub">' + esc([i.city, i.country].filter(Boolean).join(', ')) + '</div><div class="row__meta">' + CQ.plural(i.memberCount, 'member', 'members') + '</div></div></li>'; }).join('') + '</ul>';
@@ -625,6 +625,9 @@
             esc((g.sample ? 'Sample ' + g.kind.toLowerCase() : g.kind) + (g.institution_short ? ' at ' + g.institution_short : '')) + ', ' + CQ.plural(g.memberCount, 'member', 'members') + '</div></div></li>'; }).join('') + '</ul>';
         if (r.communities.length) out += '<h2 class="sect" style="margin-bottom:18px">Communities</h2><ul class="list" style="margin-bottom:32px;max-width:760px">' + r.communities.map(function (c) {
           return '<li><a class="row__name" href="#/c/' + esc(c.id) + '">' + esc(c.name) + '</a><div class="row__sub">' + esc(c.description) + '</div><div class="row__meta">' + CQ.plural(c.memberCount, 'member', 'members') + '</div></li>'; }).join('') + '</ul>';
+        if (r.questions.length) out += '<h2 class="sect" style="margin-bottom:18px">Views</h2><ul class="list" style="margin-bottom:32px;max-width:760px">' + r.questions.map(function (q) {
+          return '<li><a class="row__name" href="#/q/' + esc(q.id) + '">' + esc(q.title) + '</a>' + (q.topic ? '<div class="row__sub">' + esc(q.topic) + '</div>' : '') +
+            '<div class="row__meta">' + (q.count ? (q.count === 1 ? 'A view from one researcher' : 'Views from ' + CQ.num(q.count) + ' researchers') : 'Waiting for a view') + '</div></li>'; }).join('') + '</ul>';
         if (r.posts.length) out += '<h2 class="sect" style="margin-bottom:18px">Posts</h2><div style="max-width:760px">' + r.posts.map(CQ.postHTML).join('') + '</div>';
         return out;
       });
@@ -679,7 +682,7 @@
     render: function () {
       var u = CQ.me;
       function item(href, icon, label, line) { return '<li><a class="row" href="' + href + '" style="color:inherit;align-items:center"><span class="av av--s av--5" aria-hidden="true">' + CQ.icon(icon) + '</span><span class="row__body"><span class="row__name">' + label + '</span>' + (line ? '<div class="row__meta">' + line + '</div>' : '') + '</span></a></li>'; }
-      return CQ.pageHead('More') + '<ul class="list">' + (u ? item('#/u/' + esc(u.id), 'user', 'Your profile', esc(u.name)) : '') + item('#/institutions', 'inst', 'Institutions') + item('#/institutions/groups', 'lab', 'Groups and Labs') +
+      return CQ.pageHead('More') + '<ul class="list">' + (u ? item('#/u/' + esc(u.id), 'user', 'Your profile', esc(u.name)) : '') + item('#/institutions', 'inst', 'Institutions') + item('#/institutions/groups', 'lab', 'Groups and Labs') + item('#/views', 'ask', 'Views', 'questions answered by researchers') +
         item('#/opportunities', 'book', 'Opportunities', 'conferences, publications, grants, hackathons and more') + item('#/resources', 'data', 'Resources', 'events, datasets, benchmarks and corpora') + item('#/analytics', 'chart', 'Analytics') + item('#/nearby', 'pin', 'Nearby', 'coming soon') + (u ? item('#/settings', 'set', 'Settings') : '') + '</ul>' +
         '<p style="margin-top:22px">' + (u ? '<button class="btn btn--quiet" type="button" data-act="signout">Sign out</button>' : '<button class="btn" type="button" data-act="sign-in">Sign in</button>') + '</p>';
     }

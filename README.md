@@ -16,6 +16,7 @@ A community for academics, researchers and staff. The site is a set of static fi
 - Institutions: pages in each university's own colour, for ETH Zurich, Oxford, Cambridge, Imperial, LSE, UCL, Queen Mary and King's, with a button to add any other university from the Research Organization Registry or by hand. A page opens on the university's groups and labs, then its people, then its communities
 - Groups and Labs: the same section directly under the universities, with a page for each research group or lab and a button to add one
 - Communities by theme, each with channels. A community can belong to an institution, for the whole of it or for one department, and is then listed on the institution's page, where each department has a page of its own. A community is public or private: anyone can read a public one and join it, while a private one is read only by its members, and people ask to join it. Whoever started it sees the requests, beside Communities, and lets people in or declines
+- Views: a member asks a question, with details and a topic if they like, and researchers give their view on it: members with at least one publication on their profile, once on each question and never on their own. Each view shows who gave it, their role and institution, how many publications they have on The Grove and whether the topic is one of their fields. The list can be narrowed to the questions still waiting for a view, to the member's own or to a topic, the side panel of a question names the members who work on its topic, and questions appear in search
 - Opportunities: one tab with a section each for conferences, journals, publications, grants, hackathons, fellowships and positions. A conference shows when papers are due and who is going, and the others who is interested. A section whose entries are in more than one region (grants, fellowships, positions) is chosen by region first, and its topics appear once a region is chosen; a call from the EU Funding and Tenders Portal takes its topic from the programme named in its identifier. Post an opportunity opens one form for every kind, and choosing Opportunity in the feed leads to the same form
 - Conferences opens with 22 conferences in machine learning and neighbouring fields, each with its days, its place and its deadline for papers, and Journals with two journals that take papers all year
 - A bar in Grants, Hackathons, Fellowships and Positions that selects an area, such as Writing. Grants opens with nine grants and fellowships for writers
@@ -75,6 +76,7 @@ The site appears at `https://YOUR-ACCOUNT.github.io/the-grove/` a few minutes la
 | `js/views-public.js` | Front page, signing in, profile set up |
 | `js/views-main.js` | Feed, people, profiles, institutions, search, settings |
 | `js/views-groups.js` | Groups and Labs |
+| `js/views-questions.js` | Views: questions from members, and the views researchers give on them |
 | `js/views-talk.js` | Communities, messages, Nearby |
 | `js/views-library.js` | Opportunities and its sections, and Resources |
 | `js/views-analytics.js` | Analytics and its charts |

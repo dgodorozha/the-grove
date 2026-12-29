@@ -317,6 +317,30 @@ create table if not exists public.events (
   created_at timestamptz not null default now()
 );
 
+-- Views: a member asks a question, and researchers give their view on it. The views are kept in answers. A view can be
+-- given only by a member with at least one publication on their profile (private.can_answer), once on each question,
+-- and never on their own question. topic is the area the question is in, written as members write the fields on their
+-- profiles, or empty. edited_at is when a question or a view was last changed, and the database writes it itself
+-- (private.edit_stamp). Added on 29 December 2026.
+create table if not exists public.questions (
+  id         text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
+  author_id  text not null references public.profiles (id) on delete cascade,
+  title      text not null check (char_length(title) between 1 and 300),
+  details    text not null default '' check (char_length(details) <= 5000),
+  topic      text not null default '' check (char_length(topic) <= 80),
+  created_at timestamptz not null default now(),
+  edited_at  timestamptz
+);
+create table if not exists public.answers (
+  id          text primary key check (id ~ '^[a-z0-9_]{2,60}$'),
+  question_id text not null references public.questions (id) on delete cascade,
+  author_id   text not null references public.profiles (id) on delete cascade,
+  body        text not null check (char_length(body) between 1 and 8000),
+  created_at  timestamptz not null default now(),
+  edited_at   timestamptz,
+  unique (question_id, author_id)
+);
+
 -- What the site needs to know about the project itself. Anyone can read it, and only the project can change it.
 -- photos_base is where members' photos are kept once Cloudinary is connected (see SETUP.md). The photos function
 -- writes it after it has tried the key, and until then photos are kept in Supabase storage.
@@ -457,6 +481,23 @@ begin
   return new;
 end $$;
 
+-- Whether the caller can give their view on a question: a member with at least one publication on their profile. To
+-- change who can, change this, and canAnswer in js/store.js to match.
+create or replace function private.can_answer() returns boolean
+language sql stable security definer set search_path = '' as
+$$ select exists (select 1 from public.publications p where p.profile_id = private.me()) $$;
+
+-- When a question or a view is changed, the time of the change is the database's own, so that the page can say that it
+-- was edited. The SQL editor is left alone.
+create or replace function private.edit_stamp() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if auth.uid() is null then return new; end if;
+  if tg_op = 'INSERT' then new.edited_at := null; return new; end if;
+  new.edited_at := case when (to_jsonb(new) - 'edited_at' - 'created_at') is distinct from (to_jsonb(old) - 'edited_at' - 'created_at') then now() else old.edited_at end;
+  return new;
+end $$;
+
 -- A member removes their own account. Their profile and everything attached to it go with it. This is the one
 -- helper the site calls directly, so it is the one that stays where the API can reach it. It acts only on the
 -- account of whoever calls it.
@@ -468,9 +509,13 @@ begin
 end $$;
 
 do $$ declare t text; begin
-  foreach t in array array['posts', 'comments', 'channel_messages', 'direct_messages', 'labs', 'datasets', 'opportunities', 'events', 'community_requests', 'experience'] loop
+  foreach t in array array['posts', 'comments', 'channel_messages', 'direct_messages', 'labs', 'datasets', 'opportunities', 'events', 'community_requests', 'experience', 'questions', 'answers'] loop
     execute format('drop trigger if exists stamp on public.%I', t);
     execute format('create trigger stamp before insert or update on public.%I for each row execute function private.stamp()', t);
+  end loop;
+  foreach t in array array['questions', 'answers'] loop
+    execute format('drop trigger if exists edit_stamp on public.%I', t);
+    execute format('create trigger edit_stamp before insert or update on public.%I for each row execute function private.edit_stamp()', t);
   end loop;
 end $$;
 drop trigger if exists check_orcid on public.profiles;
@@ -483,14 +528,14 @@ create trigger consent_stamp before insert or update on public.member_settings f
 do $$ declare t text; begin
   foreach t in array array['institutions', 'profiles', 'member_settings', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments',
     'communities', 'channels', 'memberships', 'community_requests', 'channel_messages', 'conversations', 'direct_messages', 'conferences', 'conference_attendees',
-    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings', 'sources', 'preprints', 'news', 'experience'] loop
+    'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings', 'sources', 'preprints', 'news', 'experience', 'questions', 'answers'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from anon, authenticated', t);
   end loop;
   -- what anyone can read
   foreach t in array array['institutions', 'profiles', 'follows', 'publications', 'labs', 'lab_members', 'posts', 'post_likes', 'comments', 'communities',
     'conferences', 'conference_attendees', 'opportunities', 'opportunity_interest', 'datasets', 'dataset_users', 'events', 'settings',
-    'sources', 'preprints', 'news', 'experience'] loop
+    'sources', 'preprints', 'news', 'experience', 'questions', 'answers'] loop
     execute format('grant select on table public.%I to anon, authenticated', t);
     execute format('drop policy if exists "Anyone can read" on public.%I', t);
     execute format('create policy "Anyone can read" on public.%I for select to anon, authenticated using (true)', t);
@@ -549,9 +594,18 @@ grant delete on table public.profiles to authenticated;
 -- A message between two people: it can be sent, and the person it was sent to can mark it as read. Nothing else.
 grant insert on table public.direct_messages to authenticated;
 grant update (read_at) on table public.direct_messages to authenticated;
+-- A question or a view: a member writes these columns and no others, so who wrote it, which question a view answers
+-- and when either was written cannot be changed afterwards.
+grant insert (id, author_id, title, details, topic, created_at) on table public.questions to authenticated;
+grant update (title, details, topic) on table public.questions to authenticated;
+grant delete on table public.questions to authenticated;
+grant insert (id, question_id, author_id, body, created_at) on table public.answers to authenticated;
+grant update (body) on table public.answers to authenticated;
+grant delete on table public.answers to authenticated;
 
-revoke all on function private.me(), private.in_conversation(text), private.in_community(text), private.channel_community(text), private.stamp(), private.check_orcid(), private.consent_stamp() from public;
-grant execute on function private.me(), private.in_conversation(text), private.in_community(text), private.channel_community(text) to authenticated;
+revoke all on function private.me(), private.in_conversation(text), private.in_community(text), private.channel_community(text), private.stamp(), private.check_orcid(), private.consent_stamp(),
+  private.can_answer(), private.edit_stamp() from public;
+grant execute on function private.me(), private.in_conversation(text), private.in_community(text), private.channel_community(text), private.can_answer() to authenticated;
 revoke all on function public.delete_account() from public, anon;
 grant execute on function public.delete_account() to authenticated;
 
@@ -629,7 +683,13 @@ declare
     ['events', 'A member removes their own event', 'delete', 'owner_id = (select private.me())', ''],
     ['experience', 'A member adds a role of their own', 'insert', '', 'profile_id = (select private.me())'],
     ['experience', 'A member changes a role of their own', 'update', 'profile_id = (select private.me())', 'profile_id = (select private.me())'],
-    ['experience', 'A member removes a role of their own', 'delete', 'profile_id = (select private.me())', '']
+    ['experience', 'A member removes a role of their own', 'delete', 'profile_id = (select private.me())', ''],
+    ['questions', 'A member asks as themselves', 'insert', '', 'author_id = (select private.me())'],
+    ['questions', 'A member changes their own question', 'update', 'author_id = (select private.me())', 'author_id = (select private.me())'],
+    ['questions', 'A member removes their own question', 'delete', 'author_id = (select private.me())', ''],
+    ['answers', 'A researcher gives their view as themselves, never on their own question', 'insert', '', 'author_id = (select private.me()) and (select private.can_answer()) and not exists (select 1 from public.questions q where q.id = answers.question_id and q.author_id = (select private.me()))'],
+    ['answers', 'A member changes their own view', 'update', 'author_id = (select private.me())', 'author_id = (select private.me())'],
+    ['answers', 'A member removes their own view', 'delete', 'author_id = (select private.me())', '']
   ];
   i int;
 begin
@@ -685,6 +745,8 @@ create index if not exists dataset_users_profile_idx on public.dataset_users (pr
 create index if not exists events_owner_idx on public.events (owner_id);
 create index if not exists experience_profile_idx on public.experience (profile_id);
 create index if not exists experience_institution_idx on public.experience (institution_id);
+create index if not exists questions_author_idx on public.questions (author_id);
+create index if not exists answers_author_idx on public.answers (author_id);
 
 -- 5. Photos across the top of a profile ---------------------------------------------------------------------------
 -- One public bucket. A member can put files only in the folder named after their own account.
