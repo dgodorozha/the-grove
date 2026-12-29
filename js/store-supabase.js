@@ -95,9 +95,9 @@
     /* Views: questions from members, and the views researchers give on them, kept in answers. edited_at is written by
        the database when either is changed. */
     table('questions', { id: 's', author_id: 's', title: 's', details: 's', topic: 's', created_at: 't', edited_at: 't' },
-      { ro: ['edited_at'], parent: ['author_id', 'profiles'], rows: function (db) { return db.questions || []; }, build: function (db, rows) { db.questions = rows; } }),
+      { ro: ['edited_at'], optional: true, parent: ['author_id', 'profiles'], rows: function (db) { return db.questions || []; }, build: function (db, rows) { db.questions = rows; } }),
     table('answers', { id: 's', question_id: 's', author_id: 's', body: 's', created_at: 't', edited_at: 't' },
-      { ro: ['edited_at'], parent: ['question_id', 'questions'], rows: function (db) { return db.answers || []; }, build: function (db, rows) { db.answers = rows; } })
+      { ro: ['edited_at'], optional: true, parent: ['question_id', 'questions'], rows: function (db) { return db.answers || []; }, build: function (db, rows) { db.answers = rows; } })
   ];
   function byName(n) { return T.filter(function (t) { return t.name === n; })[0]; }
 
@@ -144,6 +144,9 @@
       if (filter) q = filter(q);
       t.key.forEach(function (k) { q = q.order(k); });
       return q.range(from, from + size - 1).then(function (r) {
+        /* A table added after the site first went up (optional) that the project does not have yet, or that the
+           database's web interface has not picked up yet, is left empty rather than stopping the whole site. */
+        if (r.error && t.optional && /^(PGRST205|42P01)$/.test(String(r.error.code || ''))) { if (window.console) console.warn('The Grove: ' + t.name + ' is not on the project yet, so it is left empty.'); return all; }
         if (r.error) throw fail(r.error, 'The Grove could not be loaded.');
         var rows = r.data || [];
         if (!from && typeof r.count === 'number') total = r.count;
