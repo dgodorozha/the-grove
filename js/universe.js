@@ -346,7 +346,6 @@
         '<aside class="uv__side" aria-live="polite" data-uv-side></aside>' +
       '</div>' +
       '<div data-uv-table></div>' +
-      '<p class="uv__note">Each dot is a paper, placed by the meaning of its title and abstract: <span data-uv-method>a sentence embedding (all-MiniLM-L6-v2) reduced to three dimensions with UMAP</span>, so that papers about similar things sit together. The papers are a random sample of English language papers from <a href="https://openalex.org/" target="_blank" rel="noopener">OpenAlex</a> (CC0) published since 2000, drawn from each of its 26 fields in proportion to how much the field publishes, with at least <span data-uv-floor>400</span> from each. Continents group OpenAlex’s fields, and the names on the map stand where each continent, subfield and topic is densest. Brightness compares a paper’s citations with papers of the same type, year and subfield (OpenAlex’s normalised citation percentile), so a new paper can shine as brightly as an old one; nearer papers are drawn larger and brighter than those further back. Rising stars are papers from the last two years in the top 5% of their cohort. An outlier is a paper whose field is shared by fewer than one in ten of its nearest neighbours. Peer reviewed venues are journals and conference proceedings; preprint servers and repositories are not. Sparse regions are pockets of the map with few papers, surrounded by busier ones. The work listed on The Grove is placed among the papers whose titles share its most distinctive words, and members sit among their own work. <span data-uv-built>The map is rebuilt every week.</span></p>' +
     '</section>';
   }
   function check(key, label, help) {
@@ -1126,13 +1125,6 @@
       if (help) help.textContent = 'Papers from ' + u.risingFrom + ' and ' + u.built + ' in the top 5% of their cohort';
       var counts = { peer: meta.stats && meta.stats.peer, rising: topRisers().length, outliers: meta.stats && meta.stats.outliers };
       Object.keys(counts).forEach(function (k2) { var el = box.querySelector('[data-uv-count="' + k2 + '"]'); if (el && counts[k2] !== undefined) el.textContent = num(counts[k2]); });
-      var method = box.querySelector('[data-uv-method]');
-      if (method && !u.deep) method.textContent = 'a sentence embedding (all-MiniLM-L6-v2) reduced to two dimensions with UMAP';
-      if (method && meta.model === 'tfidf-svd') method.textContent = 'the words they share (TF-IDF, reduced with SVD) brought down to ' + (u.deep ? 'three' : 'two') + ' dimensions with UMAP';
-      if (method && meta.model === 'synthetic') method.textContent = 'made up places, for working on the page';
-      var floor = box.querySelector('[data-uv-floor]'); if (floor && meta.min_per_field) floor.textContent = num(meta.min_per_field);
-      var built = box.querySelector('[data-uv-built]');
-      if (built && meta.built) built.textContent = 'The map is rebuilt every week; this one was made on ' + CQ.dateRange(meta.built.slice(0, 10)) + '.';
       /* Organisations: The Grove's universities first, where the map has them, then the rest by size. */
       var ours = {}, rows = meta.orgs || [], byRor = {}, byName = {};
       rows.forEach(function (r, k) { if (r[1]) byRor[String(r[1]).toLowerCase()] = k; byName[fold(r[0])] = k; });
